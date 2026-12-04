@@ -159,7 +159,16 @@ Trade shows only what a source stated:
   and enters the pages sitemap. The home never changes indexability because of a brief: it shows the latest reviewed
   one in full (with its date), or a one-line link to the unreviewed page while none is reviewed. Without OpenVibe.AI
   nothing is made and nothing renders.
-- **No prices:** no price feed is configured.
+- **People** (12-04; `domain/people.js`, `clients/edgar.js`, `domain/form4.js`, migration `0011`): every insider SEC's
+  ownership filings (Forms 3, 4, 5) name, read from EDGAR's live feed every five minutes and its daily indexes (yesterday
+  once a day, then back `TRADE_INSIDERS_BACKFILL_DAYS`, 30 by default): their roles, every row as filed (buys, sales,
+  grants, exercises, gifts, 10b5-1 plans), what they hold after each, an automatic portfolio (common stock priced by the
+  last price an insider reported, labelled so), and signals: a sale over $1M, 25 % or more of a stake sold in 30 days,
+  the first sale in two years, three or more insiders selling within 14 days, a buy of $50k or more with their own money.
+  Names, CIKs and roles only: no address is read. Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
+  (`.json`), `/signals` (`.json`), an Insiders section on each company page; API `/api/v1/people?q=`,
+  `/api/v1/people/:cik`, `/api/v1/people/movers`, `/api/v1/insiders`, `/api/v1/signals`. `TRADE_INSIDERS=off` stops it.
+- **No prices:** no price feed is configured (the people pages say which price they use).
 
 ### Routes (server-rendered, useful without JavaScript)
 

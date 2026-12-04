@@ -110,6 +110,18 @@ function load(env = process.env) {
             perTick: Math.max(int(env.TRADE_SEC_PER_TICK, 10), 0),
         },
 
+        // People (domain/people.js, clients/edgar.js; 12-04): SEC's ownership filings (Forms 3, 4, 5). Every intervalMs
+        // the worker queues the live feed's new filings, walks one daily index (yesterday's once a day, then back to
+        // backfillDays) and reads up to perTick filings, requests spaced minIntervalMs apart (with the facts client's
+        // one a second, well under SEC's ten).
+        insiders: {
+            enabled: env.TRADE_INSIDERS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_INSIDERS_INTERVAL_MS, 5 * 60_000), 30_000),
+            perTick: Math.max(int(env.TRADE_INSIDERS_PER_TICK, 120), 0),
+            backfillDays: Math.min(Math.max(int(env.TRADE_INSIDERS_BACKFILL_DAYS, 30), 0), 3650),
+            minIntervalMs: Math.max(int(env.TRADE_INSIDERS_MIN_INTERVAL_MS, 250), 110),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),
