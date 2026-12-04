@@ -1,0 +1,72 @@
+'use strict';
+/**
+ * Trade's MCP server (12-04; the owner: "SDK and API enabled, so we can interconnect that with our agents"): an agent
+ * lists the tools (all read only) and calls each one without signing in (everything is public information); a bad
+ * argument is refused in words; other methods on /mcp answer 405.
+ */
+const assert = require('assert');
+const { boot, check, done } = require('./helpers/boot');
+
+const quiet = { log() {}, warn() {}, error() {} };
+const filing = (acc, owner, issuer, rows) => ({
+    accession: acc, form: '4', filed: rows[0].date, accepted_at: null, period: rows[0].date, issuer,
+    owners: [{ cik: owner.cik, name: owner.name, director: false, officer: true, title: 'CEO', ten_percent: false, other: false, other_text: null }], plan_10b5_1: false,
+    rows: rows.map((r, i) => ({ seq: i, derivative: false, holding: false, security: 'Common Stock', direct: 'D', nature: null, underlying: null, exercise_price: null, expires: null, acquired: r.code === 'S' ? 'D' : 'A', ...r })),
+});
+
+(async () => {
+    const t = await boot({ log: quiet });
+    const rpc = async (method, params = {}, id = 1) => {
+        const r = await fetch(`${t.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
+        return { status: r.status, body: await r.json() };
+    };
+    const call = async (name, args) => {
+        const r = await rpc('tools/call', { name, arguments: args });
+        const res = r.body.result;
+        return { error: res && res.isError ? res.content[0].text : null, data: res && !res.isError ? JSON.parse(res.content[0].text) : null };
+    };
+    const ago = (d) => new Date(t.clock.now() - d * 86400000).toISOString().slice(0, 10);
+    const ACME = { cik: '0000099999', name: 'ACME ROCKETS INC', symbol: 'ACME' };
+    const acme = await t.instrument({ symbol: 'ACME', name: 'Acme Rockets Inc.', cik: '99999' });
+    await t.ctx.people.record(filing('0000000001-26-000002', { cik: '0001111111', name: 'STARK ANTHONY E' }, ACME, [{ code: 'S', date: ago(3), shares: 60000, price: 50, after: 40000 }]));
+    const btc = await t.instrument({ symbol: 'BTC-USD', name: 'Bitcoin', kind: 'crypto' });
+    await t.ctx.markets.record(btc, { price: 49000, change_24h_pct: -1.5, rank: 1, as_of: t.clock.now() }, 'coingecko');
+
+    await check('an agent sees the server and its tools, every one read only', async () => {
+        const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
+        assert.strictEqual(init.body.result.serverInfo.name, 'openvibe-trade');
+        assert.match(init.body.result.instructions, /Information only/);
+        const list = await rpc('tools/list');
+        const names = list.body.result.tools.map((x) => x.name);
+        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'news']);
+        assert.ok(list.body.result.tools.every((x) => x.annotations.readOnlyHint === true && x.annotations.destructiveHint === false));
+    });
+
+    await check('each tool answers without a sign-in, from what Trade recorded', async () => {
+        assert.strictEqual((await call('find_people', { q: 'stark' })).data.data[0].cik, '0001111111');
+        const p = (await call('person', { cik: '1111111', trades: 5 })).data;
+        assert.deepStrictEqual([p.name, p.rows.length, p.portfolio.total_usd], ['Anthony E Stark', 1, 2000000]);
+        assert.strictEqual((await call('insider_trades', { side: 'sales', min_usd: 1000000 })).data.data[0].value_usd, 3000000);
+        assert.ok((await call('signals', { kind: 'stake_sold' })).data.data.length === 1);
+        assert.strictEqual((await call('movers', { side: 'sales', days: 30 })).data.data[0].person.name, 'Anthony E Stark');
+        assert.strictEqual((await call('company_insiders', { symbol: 'ACME' })).data.insiders[0].person.name, 'Anthony E Stark');
+        assert.strictEqual((await call('quotes', { kind: 'crypto' })).data.data[0].symbol, 'BTC-USD');
+        const q = (await call('quote', { symbol: 'BTC-USD', range: '1d' })).data;
+        assert.deepStrictEqual([q.price, q.history.length], [49000, 1]);
+        assert.deepStrictEqual((await call('news', {})).data, { data: [] });
+        assert.ok(acme);
+    });
+
+    await check('a bad argument is refused in words; an unknown tool and other methods are errors', async () => {
+        assert.match((await call('person', {})).error, /person needs cik/);
+        assert.match((await call('insider_trades', { side: 'everything' })).error, /side must be one of all, sales, buys/);
+        assert.match((await call('quote', { symbol: 'NOPE' })).error, /Nothing found/);
+        assert.match((await call('person', { cik: '1', nope: 1 })).error, /takes no "nope"/);
+        const unknown = await rpc('tools/call', { name: 'place_order', arguments: {} });
+        assert.match(unknown.body.error.message, /No tool named place_order/);
+        assert.strictEqual((await fetch(`${t.base}/mcp`)).status, 405);
+    });
+
+    await t.close();
+    done();
+})().catch((e) => { console.error(e); process.exit(1); });

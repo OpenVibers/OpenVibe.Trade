@@ -1,0 +1,134 @@
+'use strict';
+/**
+ * Trade's MCP server, POST /mcp (12-04, the owner: "SDK and API enabled, so we can interconnect that with our agents"):
+ * everything Trade shows, as tools an agent calls. All of it is public information (SEC filings, market quotes, news
+ * found by search), so no sign-in is needed; every tool only reads (ADR-025: nothing here trades).
+ *
+ * Both MCP eras on one endpoint (openvibe-sdk/mcp): 2026-07-28 (stateless, _meta version) and the handshake era.
+ */
+const mcp = require('openvibe-sdk/mcp');
+
+const SERVER_INFO = { name: 'openvibe-trade', title: 'OpenVibe Trade', version: require('../package.json').version };
+const INSTRUCTIONS = 'Read the markets and the people moving them, from OpenVibe Trade: insiders from SEC Form 4 filings (who they are, '
+    + 'what they hold, every buy and sale, their portfolio), sell-off signals (a big sale, most of a stake sold, several insiders selling, '
+    + 'a buy with their own money), crypto, gold and silver prices with their history, and news about the people and companies with '
+    + 'fresh signals. Every number says its source and date. Information only: nothing here places a trade or gives advice.';
+const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'A day, YYYY-MM-DD.' };
+const SYMBOL = { type: 'string', pattern: '^[A-Za-z0-9.-]{1,16}$', description: 'A symbol: a ticker (AAPL), a coin (BTC-USD) or a metal (XAU-USD).' };
+const CIK = { type: 'string', pattern: '^\\d{1,10}$', description: 'An SEC CIK (a person\'s or a company\'s).' };
+const LIMIT = (max, def) => ({ type: 'integer', minimum: 1, maximum: max, description: `At most this many (${def} by default).` });
+const tool = (name, title, description, properties = {}, required = []) => ({
+    name, title, description, inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false }, annotations: { title, ...READ },
+});
+const SIGNAL_KINDS = ['big_sale', 'stake_sold', 'first_sale', 'cluster_selling', 'own_money_buy'];
+
+const TOOLS = [
+    tool('find_people', 'Find people', 'Insiders by name as filed with the SEC (chief executives, directors, big owners): their CIK, name and companies.', { q: { type: 'string', minLength: 2, maxLength: 80 }, limit: LIMIT(50, 20) }, ['q']),
+    tool('person', 'A person', 'One insider: roles at each company, their portfolio from what they filed (holdings priced by a market quote or the last price an insider reported, labelled), signals, holdings and their newest trades, and news about them.', { cik: CIK, trades: LIMIT(300, 50) }, ['cik']),
+    tool('insider_trades', 'Insider trades', 'Insider buys and sells on the market as filed, newest first: who, which company, shares, price, value, what they held after, and the SEC filing.', {
+        side: { type: 'string', enum: ['all', 'sales', 'buys'] }, min_usd: { type: 'number', minimum: 0 }, symbol: SYMBOL, before: DAY, limit: LIMIT(200, 50) }),
+    tool('signals', 'Signals', `Signals read from insider filings, newest first: ${SIGNAL_KINDS.join(', ')}.`, { kind: { type: 'string', enum: SIGNAL_KINDS }, before: DAY, limit: LIMIT(200, 50) }),
+    tool('movers', 'Who sold or bought most', 'The insiders who sold (or bought) the most on the market in the last N days, by value.', { side: { type: 'string', enum: ['sales', 'buys'] }, days: { type: 'integer', minimum: 1, maximum: 365 }, limit: LIMIT(100, 20) }),
+    tool('company_insiders', 'A company\'s insiders', 'A company\'s insiders (by ticker or CIK): who they are, what they hold, the last 90 days of buying and selling, its signals and news.', { symbol: SYMBOL, cik: CIK }),
+    tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap, commodity: gold and silver): price, 24 h and 7 d change, market cap, volume, source and time.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, limit: LIMIT(250, 100) }),
+    tool('quote', 'A price', 'One instrument\'s latest price with its source and time, and its price history over a range.', { symbol: SYMBOL, range: { type: 'string', enum: ['1d', '7d', '30d', '1y', 'all'] } }, ['symbol']),
+    tool('news', 'News', 'News about the people and companies with fresh signals, as OpenVibe Exchange search found it (title, link, source, date), newest first.', { limit: LIMIT(200, 50) }),
+];
+
+function createTradeMcp(ctx) {
+    const asResult = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data && typeof data === 'object' && !Array.isArray(data) ? data : { data } });
+    const asError = (message) => ({ content: [{ type: 'text', text: message }], isError: true });
+    const issuerOf = async (a) => {
+        if (a.cik) return String(a.cik).padStart(10, '0');
+        const i = a.symbol ? await ctx.instruments.bySymbol(a.symbol) : null;
+        return i && i.cik ? i.cik : null;
+    };
+    const RUN = {
+        find_people: async (a) => ({ data: await ctx.people.search(a.q, a.limit || 20) }),
+        person: async (a) => {
+            const p = await ctx.people.person(a.cik);
+            if (!p) return null;
+            return { ...p, rows: p.rows.slice(0, a.trades || 50), news: ctx.news ? await ctx.news.forPerson(p.id) : [] };
+        },
+        insider_trades: async (a) => ({ data: await ctx.people.feed({ codes: a.side === 'sales' ? ['S'] : a.side === 'buys' ? ['P'] : ['P', 'S'], symbol: a.symbol || null, minUsd: a.min_usd || 0, before: a.before || null, limit: a.limit || 50 }) }),
+        signals: async (a) => ({ data: await ctx.people.recentSignals({ kinds: a.kind ? [a.kind] : [], before: a.before || null, limit: a.limit || 50 }) }),
+        movers: async (a) => ({ side: a.side === 'buys' ? 'buys' : 'sales', days: a.days || 30, data: await ctx.people.movers({ side: a.side === 'buys' ? 'P' : 'S', days: a.days || 30, limit: a.limit || 20 }) }),
+        company_insiders: async (a) => {
+            const cik = await issuerOf(a);
+            if (!cik) return null;
+            const x = await ctx.people.issuer(cik);
+            return { ...x, news: ctx.news ? await ctx.news.forIssuer(cik) : [] };
+        },
+        quotes: async (a) => ({ kind: a.kind || 'crypto', data: await ctx.markets.list({ kind: a.kind || 'crypto', limit: a.limit || 100 }) }),
+        quote: async (a) => {
+            const i = await ctx.instruments.bySymbol(a.symbol);
+            const qd = i ? await ctx.markets.quote(i.id) : null;
+            if (!qd) return null;
+            return { ...qd, range: a.range || '7d', history: await ctx.markets.history(i.id, a.range || '7d') };
+        },
+        news: async (a) => ({ data: ctx.news ? await ctx.news.recent({ limit: a.limit || 50 }) : [] }),
+    };
+
+    function badArgs(def, args) {
+        if (!args || typeof args !== 'object' || Array.isArray(args)) return 'arguments must be an object';
+        const props = def.inputSchema.properties;
+        for (const k of Object.keys(args)) if (!props[k]) return `${def.name} takes no "${k}"`;
+        for (const k of def.inputSchema.required || []) if (args[k] == null || args[k] === '') return `${def.name} needs ${k}`;
+        for (const [k, v] of Object.entries(args)) {
+            const s = props[k];
+            if (s.enum && !s.enum.includes(v)) return `${k} must be one of ${s.enum.join(', ')}`;
+            if (s.type === 'string' && (typeof v !== 'string' || (s.pattern && !new RegExp(s.pattern).test(v)) || (s.maxLength && v.length > s.maxLength) || (s.minLength && v.length < s.minLength))) return `${k} is not a valid ${s.description || k}`;
+            if ((s.type === 'integer' && !Number.isInteger(v)) || ((s.type === 'integer' || s.type === 'number') && (typeof v !== 'number' || (s.minimum != null && v < s.minimum) || (s.maximum != null && v > s.maximum)))) return `${k} must be a number${s.minimum != null ? ` from ${s.minimum}` : ''}${s.maximum != null ? ` to ${s.maximum}` : ''}`;
+        }
+        return null;
+    }
+
+    async function call(params) {
+        const def = TOOLS.find((t) => t.name === String(params && params.name));
+        if (!def) return { error: { code: mcp.ERRORS.invalidParams, message: `No tool named ${String(params && params.name)}.` } };
+        const args = params.arguments == null ? {} : params.arguments;
+        const bad = badArgs(def, args);
+        if (bad) return { result: asError(bad) };
+        const out = await RUN[def.name](args);
+        return { result: out == null ? asError('Nothing found for that.') : asResult(out) };
+    }
+
+    async function handler(req, res) {
+        const body = req.body && typeof req.body === 'object' ? req.body : {};
+        const id = Object.prototype.hasOwnProperty.call(body, 'id') ? body.id : null;
+        const method = body.method;
+        const params = body.params && typeof body.params === 'object' ? body.params : {};
+        const reply = (result, status = 200) => res.status(status).json({ jsonrpc: '2.0', id, result });
+        const fail = (status, error) => res.status(status).json({ jsonrpc: '2.0', id, error });
+        if (body.jsonrpc !== '2.0' || typeof method !== 'string') return fail(400, { code: mcp.ERRORS.invalidRequest, message: 'A JSON-RPC 2.0 request.' });
+        const modern = mcp.requestVersion(params);
+        if (modern) {
+            const bad = mcp.checkRequest({ header: (n) => req.get(n), method, params });
+            if (bad) return fail(bad.status, bad.error);
+        }
+        if (!Object.prototype.hasOwnProperty.call(body, 'id') || method.startsWith('notifications/')) return res.status(202).end();
+        switch (method) {
+            case 'initialize':
+                return reply({ protocolVersion: mcp.legacyVersion(params.protocolVersion), capabilities: { tools: { listChanged: false } }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS });
+            case 'server/discover':
+                return reply(mcp.discoverResult({ serverInfo: SERVER_INFO, capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS }));
+            case 'ping':
+                return reply(modern ? mcp.complete({}) : {});
+            case 'tools/list':
+                return reply(modern ? mcp.listResult('tools', TOOLS, { cacheScope: 'public' }) : { tools: TOOLS });
+            case 'tools/call': {
+                const out = await call(params);
+                if (out.error) return fail(200, out.error);
+                return reply(modern ? mcp.complete(out.result) : out.result);
+            }
+            default: {
+                const nf = mcp.methodNotFound(method);
+                return fail(nf.status, nf.error);
+            }
+        }
+    }
+    return { tools: TOOLS, handler };
+}
+
+module.exports = { createTradeMcp, TOOLS };

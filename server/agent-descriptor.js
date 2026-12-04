@@ -5,11 +5,13 @@
 module.exports = {
     id: 'trade',
     name: 'OpenVibe.Trade',
-    purpose: 'Company figures and filings gathered from public sources: every number keeps the date it was observed and the source it came from, and a stale figure says so.',
+    purpose: 'Markets and the people moving them, from public sources: insiders from SEC Form 4 (holdings, every buy and sale, portfolios, sell-off signals), company figures and filings, crypto, gold and silver prices with history, and news; every number keeps its date and source.',
     home: 'https://openvibe.trade',
     site: 'openvibe.trade',
     api: '/api/v1',
     openapi: '/openapi.json',
+    // 12-04: the same as tools for agents (server/mcp.js): public, read only, no sign-in.
+    mcp: { url: '/mcp' },
     policy: {
         auth: ['none', 'Network OIDC'],
     },
