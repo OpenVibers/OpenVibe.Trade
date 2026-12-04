@@ -121,7 +121,18 @@ function faqJsonLd(items) {
  */
 function homePanes(d, urls) {
     const s = d.stats;
+    const v = d.v2 || {};
+    const people = require('./people');
+    const mk = require('./markets');
+    const games = require('./games');
+    const moverList = (list) => (list && list.length ? html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${people.personHref(m.person)}">${m.person.name}</a> ${m.symbol ? html`<a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a>` : ''} <strong>${people.usd(m.value_usd)}</strong> <small>${m.trades} trade${m.trades === 1 ? '' : 's'} · last ${m.last}</small></li>`)}</ol>` : '');
+    const quoteRows = (list) => (list && list.length ? html`<ul class="mk-cards">${list.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}"><strong>${x.name}</strong><span class="mk-big">${mk.money(x.price)}</span>${x.change_24h_pct == null ? '' : html`<span class="${x.change_24h_pct >= 0 ? 'mk-up' : 'mk-down'}">${x.change_24h_pct >= 0 ? '+' : ''}${Number(x.change_24h_pct).toFixed(2)}%</span>`}</a></li>`)}</ul>` : '');
+    const gameRows = (list, unit) => (list && list.length ? html`<ol class="pp-movers">${list.map((x) => html`<li><a href="${games.itemHref(x)}">${x.name}</a> <strong>${x.price == null ? '–' : `${Number(x.price).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`}</strong></li>`)}</ol>` : '');
     return [
+        { id: 'selling', label: 'Selling now', html: section({ id: 'selling', title: 'Insiders selling the most', lede: 'Chief executives, directors and big owners, by what they sold on the market in the last 30 days, from their SEC filings.', more: { href: '/people', label: 'People' }, body: (v.sellers && v.sellers.length) ? html`${moverList(v.sellers)}${v.buyers && v.buyers.length ? html`<h3>Buying with their own money</h3>${moverList(v.buyers)}` : ''}` : '' }) },
+        { id: 'signals', label: 'Signals', html: section({ id: 'signals', title: 'Sell-off signals', lede: 'A big sale, most of a stake sold, several insiders selling one company, a buy with their own money.', more: { href: '/signals', label: 'Every signal' }, body: (v.signals && v.signals.length) ? html`<ul class="pp-signals">${v.signals.map((x) => html`<li><time datetime="${x.on}">${x.on}</time> <span>${people.signalWords(x)}</span></li>`)}</ul>` : '' }) },
+        { id: 'prices', label: 'Crypto and gold', html: section({ id: 'prices', title: 'Crypto, gold and silver', lede: 'Priced every few minutes, each with its source and time.', more: { href: '/markets', label: 'Markets' }, body: (v.crypto && v.crypto.length) || (v.metals && v.metals.length) ? html`${quoteRows([...(v.metals || []), ...(v.crypto || []).slice(0, 6)])}` : '' }) },
+        { id: 'games', label: 'Game economies', html: section({ id: 'games', title: 'Game economies', lede: 'The most traded items inside games that publish their markets, in each game\'s own coin.', more: { href: '/games', label: 'Game economies' }, body: (v.osrs && v.osrs.length) || (v.hypixel && v.hypixel.length) ? html`<div class="pp-grid"><div><h3>RuneScape Grand Exchange</h3>${gameRows(v.osrs, 'gp')}</div><div><h3>Hypixel SkyBlock bazaar</h3>${gameRows(v.hypixel, 'coins')}</div></div>` : '' }) },
         { id: 'briefs', label: 'AI briefs', html: section({ id: 'briefs', title: 'Latest AI briefs', lede: 'Short summaries of a company\'s latest numbers and filings, each point linked to the figure it rests on.', body: briefCards(d.briefs, urls), note: 'Written by OpenVibe.AI from SEC filings and the numbers in them, not reviewed by a person. Informational only; not investment advice.' }) },
         { id: 'rates', label: 'Euro rates', html: section({ id: 'rates', title: 'Euro reference rates', lede: 'What one euro was worth in each currency on the latest rate date, as each source stated it. A change compares the two newest rates of the same source.', body: ratesTable(d.rates, urls) }) },
         { id: 'reports', label: 'Reports', html: section({ id: 'reports', title: 'New annual and quarterly reports', lede: 'The latest 10-K and 10-Q filings, with the period figures read from them on each company\'s page.', more: { href: '/filings?form=10-Q', label: 'All quarterly reports' }, body: reportCards(d.reports, urls) }) },
@@ -182,12 +193,15 @@ ${marketBriefBody(b)}
 function homePage(d, urls) {
     const s = d.stats;
     const hero = html`<section class="sc-hero sc-split tr-hero"><div class="sc-hero-main">
-<h1>Market information that shows<span class="sc-accent"> its source</span></h1>
-<p class="sc-hero-lede">US-listed companies from the SEC's own list, their filings as they arrive, the numbers in them, euro reference rates, and AI briefs that cite every figure.</p>
+<h1>The markets and the people<span class="sc-accent"> moving them</span></h1>
+<p class="sc-hero-lede">Who is selling and buying: CEOs and insiders from their SEC filings, with their portfolios and sell-off signals. Crypto, gold and silver, game economies, every SEC filing and the figures in it. Every number shows its source.</p>
 <form class="search tr-search" id="find" method="get" action="/resolve" role="search"><label class="sr-only" for="q">Find a company by ticker, CIK or name</label><input id="q" name="q" type="search" maxlength="200" required placeholder="Ticker, CIK or company name, like AAPL"><button type="submit">Find</button></form>
-<div class="sc-actions"><a class="sc-btn sc-primary" href="/filings">Latest filings</a><a class="sc-btn" href="#briefs">AI briefs</a></div>
+<div class="sc-actions"><a class="sc-btn sc-primary" href="/people">Who is selling</a><a class="sc-btn" href="/markets">Markets</a><a class="sc-btn" href="/filings">Latest filings</a></div>
 </div>
 <div class="sc-hero-aside">${stats([
+        { n: s.people, label: 'insiders followed', href: '/people' },
+        { n: s.insiderRows, label: 'insider trades and grants', href: '/insiders' },
+        { n: s.coins, label: 'coins priced', href: '/crypto' },
         { n: s.companies, label: 'companies on the SEC\'s list', href: '/instruments' },
         { n: s.filingsDay, label: 'filings in the last 24 hours', href: '/filings' },
         { n: s.filings, label: 'filings recorded', href: '/filings' },
