@@ -38,7 +38,7 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.match(init.body.result.instructions, /Information only/);
         const list = await rpc('tools/list');
         const names = list.body.result.tools.map((x) => x.name);
-        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'news']);
+        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'funds', 'fund', 'fund_holders', 'game_market', 'game_item', 'news']);
         assert.ok(list.body.result.tools.every((x) => x.annotations.readOnlyHint === true && x.annotations.destructiveHint === false));
     });
 
@@ -54,6 +54,12 @@ const filing = (acc, owner, issuer, rows) => ({
         const q = (await call('quote', { symbol: 'BTC-USD', range: '1d' })).data;
         assert.deepStrictEqual([q.price, q.history.length], [49000, 1]);
         assert.deepStrictEqual((await call('news', {})).data, { data: [] });
+        assert.ok(Array.isArray((await call('funds', {})).data.data));
+        assert.match((await call('fund', { cik: '42' })).error, /Nothing found/);
+        assert.deepStrictEqual((await call('fund_holders', { symbol: 'acme' })).data, { symbol: 'ACME', data: [] });
+        assert.deepStrictEqual((await call('game_market', { game: 'osrs' })).data, { game: 'osrs', data: [] });
+        assert.match((await call('game_market', { game: 'wow' })).error, /game must be one of osrs, hypixel/);
+        assert.match((await call('game_item', { game: 'osrs', id: '20997' })).error, /Nothing found/);
         assert.ok(acme);
     });
 
