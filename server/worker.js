@@ -15,7 +15,32 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, log = console }) {
+function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, log = console }) {
+    let insidersTimer = null;
+    let insidersRunning = false;
+    let insidersTicks = 0;
+    /**
+     * People (domain/people.js): the live feed's new ownership filings (Form 4 each tick, Forms 3 and 5 every sixth),
+     * one daily index (catch-up, then backfill), then up to perTick filings read and recorded.
+     */
+    async function insidersTick() {
+        if (!people || !edgar || !config.insiders || !config.insiders.enabled || insidersRunning) return null;
+        insidersRunning = true;
+        const out = { queued: 0, read: 0, failed: 0, rows: 0, signals: 0 };
+        try {
+            const forms = insidersTicks++ % 6 === 0 ? ['4', '3', '5'] : ['4'];
+            for (const form of forms) {
+                try { out.queued += await people.queue(await edgar.recent(form), { live: true }); } catch (err) { log.warn(`[Trade] SEC feed (${form}):`, err.message); }
+            }
+            try { out.queued += await people.catchUp({ days: config.insiders.backfillDays }); } catch (err) { log.warn('[Trade] SEC daily index:', err.message); }
+            const r = await people.readDue(config.insiders.perTick);
+            out.read = r.read; out.failed = r.failed; out.rows = r.rows; out.signals = r.signals;
+            return out;
+        } catch (err) {
+            log.error('[Trade] insiders tick failed:', err.message);
+            return null;
+        } finally { insidersRunning = false; }
+    }
     let syncTimer = null;
     let freshTimer = null;
     let briefsTimer = null;
@@ -83,6 +108,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
     return {
         freshnessTick,
         briefsTick,
+        insidersTick,
         marketBriefsTick,
         start() {
             if (!config.worker.enabled) return;
@@ -97,13 +123,18 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 briefsTimer = setInterval(briefsTick, config.briefs.intervalMs);
                 briefsTimer.unref();
             }
+            if (people && edgar && config.insiders && config.insiders.enabled) {
+                insidersTimer = setInterval(() => insidersTick().catch(() => {}), config.insiders.intervalMs);
+                insidersTimer.unref();
+                setTimeout(() => insidersTick().catch(() => {}), 15_000).unref();
+            }
             if (marketBriefs && marketBriefs.enabled) {
                 marketTimer = setInterval(() => marketBriefsTick().catch(() => {}), config.marketBriefs.intervalMs);
                 marketTimer.unref();
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); },
     };
 }
 
