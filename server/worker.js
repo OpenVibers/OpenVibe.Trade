@@ -23,6 +23,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         if (!funds || !config.funds || !config.funds.enabled || fundsRunning) return null;
         fundsRunning = true;
         try { return await funds.tick(config.funds.perTick); } catch (err) { log.error('[Trade] funds tick failed:', err.message); return null; } finally { fundsRunning = false; }
+    }
     let gamesTimer = null;
     let gamesRunning = false;
     /** Game economies (domain/games.js): each game's market, once. */
@@ -167,6 +168,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 fundsTimer = setInterval(() => fundsTick().catch(() => {}), config.funds.intervalMs);
                 fundsTimer.unref();
                 setTimeout(() => fundsTick().catch(() => {}), 90_000).unref();
+            }
             if (gameMarkets && config.games && config.games.enabled) {
                 gamesTimer = setInterval(() => gamesTick().catch(() => {}), config.games.intervalMs);
                 gamesTimer.unref();
