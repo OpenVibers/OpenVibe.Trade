@@ -53,7 +53,7 @@ ${newest ? html`<p class="muted">Prices read ${when(newest)} from CoinGecko. Sto
 <section aria-labelledby="mk-metals"><h2 id="mk-metals">Gold and silver</h2>
 ${metals.length ? html`<ul class="mk-cards">${metals.map((m) => html`<li><a href="/i/${encodeURIComponent(m.symbol)}"><strong>${m.name}</strong><span class="mk-big">${money(m.price)}</span>${change(m.change_24h_pct)}</a><small>${m.extra.note || ''}</small></li>`)}</ul>` : html`<p class="empty">Not read yet.</p>`}</section>
 <section aria-labelledby="mk-crypto"><h2 id="mk-crypto">Crypto by market cap</h2>${quotesTable(crypto.slice(0, 15))}<p><a href="/crypto">All ${crypto.length} coins</a></p></section>
-${movers && movers.length ? html`<section aria-labelledby="mk-people"><h2 id="mk-people">Insiders selling the most this month</h2><ol class="pp-movers">${movers.map((m) => html`<li><a href="/p/${Number(m.person.cik)}-${m.person.slug}">${m.person.name}</a> <span>${m.symbol || ''}</span> <strong>${money(m.value_usd, { cents: false })}</strong></li>`)}</ol><p><a href="/people">People</a> · <a href="/signals">Signals</a></p></section>` : ''}`;
+${movers && movers.length ? html`<section aria-labelledby="mk-people"><h2 id="mk-people">Insiders selling the most this month</h2><ol class="pp-movers">${movers.map((m) => html`<li><a href="/p/${Number(m.person.cik)}-${m.person.slug}">${m.person.name}</a> <span>${m.symbol || ''}</span> <strong>${money(m.value_usd, { cents: false })}</strong></li>`)}</ol><p><a href="/people">People</a> · <a href="/signals">Signals</a> · <a href="/funds">Funds</a></p></section>` : ''}`;
 }
 
 function cryptoPage({ list }) {

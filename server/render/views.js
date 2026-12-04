@@ -430,6 +430,7 @@ ${observationsList(instrument, observations, new Map(sources.map((s) => [s.key, 
 ${personalTools(instrument, d)}
 ${d.price ? raw(String(require('./markets').priceSection(d.price))) : ''}
 ${d.insiders ? raw(String(require('./people').issuerSection(d.insiders))) : ''}
+${d.holders && d.holders.length ? raw(String(require('./funds').holdersSection(d.holders))) : ''}
 ${contextSection(instrument, context, urls, { pending: d.pending, editor: d.viewer && d.viewer.editor })}
 ${documentsSection(instrument, documents, { pager: d.pager, urls })}
 <section aria-labelledby="src-h"><h2 id="src-h">Source freshness</h2>${sourcesTable(sources, { caption: `Sources behind this page. A source is stale when its last successful fetch is older than its window.` })}</section>

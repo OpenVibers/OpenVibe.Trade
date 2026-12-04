@@ -72,7 +72,36 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
         return get(`https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession}.txt`);
     };
 
-    return { recent, daily, submission };
+    /**
+     * Funds (12-04, domain/funds.js): a filer's recent filings from SEC's submissions record (data.sec.gov), a
+     * filing's file list, and one of its files.
+     *   filings(cik)            → { name, recent: [{ accession, form, filed, period }] }
+     *   files(cik, accession)   → [names]
+     *   file(cik, accession, n) → its text
+     */
+    async function filings(cik) {
+        const c = String(cik).replace(/\D/g, '').padStart(10, '0');
+        if (!/^\d{10}$/.test(c)) throw new Error('not a CIK');
+        const doc = JSON.parse(await get(`https://data.sec.gov/submissions/CIK${c}.json`, { max: 32 * 1024 * 1024 }));
+        const r = (doc.filings && doc.filings.recent) || {};
+        const out = [];
+        for (let i = 0; i < (r.form || []).length; i++) out.push({ accession: r.accessionNumber[i], form: r.form[i], filed: r.filingDate[i], period: r.reportDate ? r.reportDate[i] || null : null });
+        return { name: String(doc.name || ''), recent: out };
+    }
+    const dirOf = (cik, accession) => {
+        if (!/^\d{1,10}$/.test(String(Number(cik))) || !/^\d{10}-\d{2}-\d{6}$/.test(String(accession))) throw new Error('not a filing');
+        return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${String(accession).replace(/-/g, '')}`;
+    };
+    async function files(cik, accession) {
+        const doc = JSON.parse(await get(`${dirOf(cik, accession)}/index.json`, { max: 1024 * 1024 }));
+        return ((doc.directory && doc.directory.item) || []).map((i) => String(i.name || ''));
+    }
+    const file = (cik, accession, name) => {
+        if (!/^[A-Za-z0-9._-]{1,120}$/.test(String(name))) throw new Error('not a file name');
+        return get(`${dirOf(cik, accession)}/${name}`, { max: 64 * 1024 * 1024 });
+    };
+
+    return { recent, daily, submission, filings, files, file };
 }
 
 module.exports = { createEdgar, OWNERSHIP };
