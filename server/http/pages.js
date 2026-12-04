@@ -217,13 +217,14 @@ function createPages(ctx) {
             feeds: ['rss', 'atom', 'json'].map((t) => ({ type: t, href: urls.path.documentsFeed(instrument, t), title: `${instrument.symbol} documents` })),
             // The compact observation rows, the folds and the one-tap watch/alert forms use the OpenVibe Kit's tokens.
             styles: ['kit.css', 'kit-data.css'],
-            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES],
+            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES],
             personal: Boolean(signedIn),
             body: views.instrumentPage({
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
                 brief: await ctx.briefs.latest(instrument),
                 insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null,
+                holders: ctx.funds ? await ctx.funds.holders(instrument.symbol).catch(() => []) : [],
                 price: await (async () => {
                     const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
                     if (!quote) return null;

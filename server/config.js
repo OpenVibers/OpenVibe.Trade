@@ -140,6 +140,15 @@ function load(env = process.env) {
             perTick: Math.min(Math.max(int(env.TRADE_NEWS_PER_TICK, 6), 0), 30),
         },
 
+        // Funds (domain/funds.js; 12-04): every intervalMs up to perTick well-known managers' newest 13F reports are read
+        // (each fund checked every 12 hours); their CUSIPs are mapped to tickers by OpenFIGI (a key is optional).
+        funds: {
+            enabled: env.TRADE_FUNDS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_FUNDS_INTERVAL_MS, 30 * 60_000), 60_000),
+            perTick: Math.min(Math.max(int(env.TRADE_FUNDS_PER_TICK, 3), 0), 20),
+            openfigiKey: String(env.TRADE_OPENFIGI_KEY || ''),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),
