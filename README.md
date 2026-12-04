@@ -168,7 +168,15 @@ Trade shows only what a source stated:
   Names, CIKs and roles only: no address is read. Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
   (`.json`), `/signals` (`.json`), an Insiders section on each company page; API `/api/v1/people?q=`,
   `/api/v1/people/:cik`, `/api/v1/people/movers`, `/api/v1/insiders`, `/api/v1/signals`. `TRADE_INSIDERS=off` stops it.
-- **No prices:** no price feed is configured (the people pages say which price they use).
+- **Markets** (12-04; `domain/markets.js`, `clients/coingecko.js`, migration `0012`): every 5 minutes the top 100 coins
+  by market cap and gold and silver (priced by PAX Gold and Kinesis Silver, tokens backed one to one by a troy ounce,
+  and labelled so) are read from CoinGecko's public API (`TRADE_COINGECKO_KEY` optional): the latest quote per
+  instrument (`trade_quotes`: price, 24 h and 7 d change, market cap, volume, range, rank, all-time high, supply, its
+  source and time) and a history thinned as it ages (5-minute points for a day, hourly for a month, daily after).
+  Instruments are created the first time a source prices them (`svc:trade-markets`). Pages `/markets`, `/crypto`, a
+  Price section with an inline SVG chart (1d/7d/30d/1y) on each priced instrument page; API `/api/v1/quotes?kind=`,
+  `/api/v1/quotes/:symbol`, `/api/v1/history/:symbol?range=`. People's holdings are valued at a fresh market quote
+  when there is one. Stock prices wait for a stock price source with a key. `TRADE_MARKETS=off` stops it.
 
 ### Routes (server-rendered, useful without JavaScript)
 

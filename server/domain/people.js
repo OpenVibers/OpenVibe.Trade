@@ -33,7 +33,7 @@ const SIGNALS = Object.freeze({
     own_money_buy: { min_usd: 50_000 },
 });
 
-function createPeople({ store, edgar = null, log = console, signals = SIGNALS }) {
+function createPeople({ store, edgar = null, log = console, signals = SIGNALS, quotes = null }) {
     const { db } = store;
     const q = {
         queue: db.prepare(`INSERT INTO trade_insider_filings (accession, path_cik, form, status, live, seen_at) VALUES (@accession, @cik, @form, 'queued', @live, @at)
@@ -229,8 +229,10 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS })
     async function refPrice(issuerCik) {
         const hit = priceCache.get(issuerCik);
         if (hit && hit.at > store.now() - 60_000) return hit.v;
-        const r = await q.refPrice.get(issuerCik);
-        const v = r ? { price: Number(r.price), on: r.tx_date, source: 'insider_report' } : null;
+        // A fresh market quote when there is one (domain/markets.js), else the last price an insider reported.
+        const m = quotes ? await quotes(issuerCik).catch(() => null) : null;
+        const r = m ? null : await q.refPrice.get(issuerCik);
+        const v = m ? { price: m.price, on: m.on, source: 'market' } : r ? { price: Number(r.price), on: r.tx_date, source: 'insider_report' } : null;
         priceCache.set(issuerCik, { at: store.now(), v });
         if (priceCache.size > 5000) priceCache.clear();
         return v;

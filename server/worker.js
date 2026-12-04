@@ -15,7 +15,20 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, log = console }) {
+function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, log = console }) {
+    let marketsTimer = null;
+    let marketsRunning = false;
+    let marketsTicks = 0;
+    /** Markets (domain/markets.js): read every source, and once an hour thin the history. */
+    async function marketsTick() {
+        if (!markets || !config.markets || !config.markets.enabled || marketsRunning) return null;
+        marketsRunning = true;
+        try {
+            const r = await markets.tick();
+            if (marketsTicks++ % 12 === 0) await markets.compact();
+            return r;
+        } catch (err) { log.error('[Trade] markets tick failed:', err.message); return null; } finally { marketsRunning = false; }
+    }
     let insidersTimer = null;
     let insidersRunning = false;
     let insidersTicks = 0;
@@ -109,6 +122,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         freshnessTick,
         briefsTick,
         insidersTick,
+        marketsTick,
         marketBriefsTick,
         start() {
             if (!config.worker.enabled) return;
@@ -123,6 +137,11 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 briefsTimer = setInterval(briefsTick, config.briefs.intervalMs);
                 briefsTimer.unref();
             }
+            if (markets && config.markets && config.markets.enabled) {
+                marketsTimer = setInterval(() => marketsTick().catch(() => {}), config.markets.intervalMs);
+                marketsTimer.unref();
+                setTimeout(() => marketsTick().catch(() => {}), 10_000).unref();
+            }
             if (people && edgar && config.insiders && config.insiders.enabled) {
                 insidersTimer = setInterval(() => insidersTick().catch(() => {}), config.insiders.intervalMs);
                 insidersTimer.unref();
@@ -134,7 +153,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); },
     };
 }
 

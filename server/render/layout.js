@@ -43,6 +43,7 @@ function setRelease(id) { if (id) RELEASE = String(id); }
 
 const NAV_LINKS = [
     { label: 'Companies', href: '/instruments' },
+    { label: 'Markets', href: '/markets' },
     { label: 'People', href: '/people' },
     { label: 'Filings', href: '/filings' },
     { label: 'Sources', href: '/sources' },
