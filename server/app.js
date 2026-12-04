@@ -113,6 +113,8 @@ async function createApp(opts = {}) {
     ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
     ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
+    // News (12-04): what Exchange's search finds about the people and companies with fresh signals.
+    ctx.news = require('./domain/news').createNews({ store, ai: ctx.ai, log });
     ctx.briefs = require('./domain/briefs').createBriefs({ store, config, ctx, ai: ctx.ai, log });
     // The market-wide brief (domain/market-briefs.js), through the same OpenVibe.AI seam.
     ctx.marketBriefs = require('./domain/market-briefs').createMarketBriefs({ store, config, ctx, ai: ctx.ai, log });
@@ -130,7 +132,7 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, news: ctx.news, ai: ctx.ai, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts

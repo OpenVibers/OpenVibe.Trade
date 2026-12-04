@@ -60,6 +60,7 @@ const PUBLIC_PAGES = [
     { path: '/crypto', sitemap: true, title: 'Crypto by market cap', text: 'The largest coins: price, 24-hour and 7-day change, market cap and volume; /api/v1/quotes?kind=crypto as JSON.' },
     { path: '/people', sitemap: true, title: 'People and their stocks', text: 'Chief executives, directors and big owners from SEC Form 4 filings: what they hold, what they buy and sell, their portfolios and sell-off signals.' },
     { path: '/insiders', sitemap: true, title: 'Insider trades', text: 'Insider buys and sells on the market as they are filed with the SEC, newest first; /insiders.json is the same as JSON.' },
+    { path: '/news', sitemap: true, title: 'News about the people and companies moving', text: 'News about insiders and companies with fresh signals, as OpenVibe.Exchange search finds it; /api/v1/news as JSON.' },
     { path: '/signals', sitemap: true, title: 'Signals from insider filings', text: 'When insiders sell a big share of their stake, sell for the first time in years, sell together, or buy with their own money.' },
     { path: '/filings', sitemap: true, title: 'Filings', text: 'The newest SEC filings across instruments; /filings?form=10-K filters to one form type.' },
     { path: '/sources', sitemap: false, title: 'Source freshness', text: 'The freshness of every data source, its last successful sync and any error. Public but noindex: a status page, not a landing page.' },

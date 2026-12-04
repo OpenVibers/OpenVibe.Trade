@@ -132,6 +132,14 @@ function load(env = process.env) {
             coingeckoKey: String(env.TRADE_COINGECKO_KEY || ''),
         },
 
+        // News (domain/news.js; 12-04): every intervalMs up to perTick people and companies with fresh signals are
+        // searched through OpenVibe.Exchange (category news, free engines), each at most every few hours.
+        news: {
+            enabled: env.TRADE_NEWS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_NEWS_INTERVAL_MS, 15 * 60_000), 60_000),
+            perTick: Math.min(Math.max(int(env.TRADE_NEWS_PER_TICK, 6), 0), 30),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),

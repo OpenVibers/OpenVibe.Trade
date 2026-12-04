@@ -1,0 +1,92 @@
+'use strict';
+/**
+ * News (12-04; migration 0013; the owner: "track news on that … uses the AI features to keep constantly updated"):
+ * the people and companies the filings make interesting (signals, big trades) are searched through OpenVibe.Exchange's
+ * search (OpenVibe.AI POST /v1/search, category news, free engines only) every few hours, and each result is kept with
+ * its source, its date and the words it was found by. Only what a search returned is kept; nothing is written by a model.
+ *
+ *   due(n)              subjects to search now: a recent signal or a big trade, not searched in the last few hours
+ *   searchFor(subject)  one search, its new results kept → { found, kept }
+ *   tick(n)             due() then searchFor() each
+ *   forPerson(id), forIssuer(cik), recent({ limit })
+ */
+const { newId } = require('./helpers');
+
+const EVERY_MS = 6 * 3_600_000;
+const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
+const day = (v) => { const t = Date.parse(String(v || '')); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
+
+function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
+    const { db } = store;
+    const q = {
+        keep: db.prepare(`INSERT INTO trade_news (id, subject_kind, subject_key, url, title, source_host, snippet, published, query, found_at)
+            VALUES (@id, @kind, @key, @url, @title, @host, @snippet, @published, @query, @at) ON CONFLICT (subject_kind, subject_key, url) DO NOTHING RETURNING id`),
+        searched: db.prepare(`INSERT INTO trade_news_state (subject_kind, subject_key, searched_at, results) VALUES (?, ?, ?, ?)
+            ON CONFLICT (subject_kind, subject_key) DO UPDATE SET searched_at = EXCLUDED.searched_at, results = EXCLUDED.results`),
+    };
+
+    /** People with a signal in the last 14 days or a market trade over $1M in the last 7, and their companies. */
+    async function due(limit = 6) {
+        const since = store.now() - everyMs;
+        const d14 = new Date(store.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+        const d7 = new Date(store.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+        const people = await db.prepare(`SELECT p.id AS key, p.name, max(r.issuer_symbol) AS symbol, max(ro.issuer_name) AS company, max(s.on_date) AS latest FROM trade_people p
+              JOIN trade_insider_signals s ON s.person_id = p.id AND s.on_date >= ?
+              LEFT JOIN trade_insider_rows r ON r.person_id = p.id AND r.issuer_cik = s.issuer_cik
+              LEFT JOIN trade_person_roles ro ON ro.person_id = p.id AND ro.issuer_cik = s.issuer_cik
+              LEFT JOIN trade_news_state st ON st.subject_kind = 'person' AND st.subject_key = p.id
+             WHERE p.kind = 'person' AND (st.searched_at IS NULL OR st.searched_at < ?)
+             GROUP BY p.id, p.name ORDER BY latest DESC LIMIT ?`).all(d14, since, limit);
+        const issuers = await db.prepare(`SELECT s.issuer_cik AS key, max(s.issuer_symbol) AS symbol, max(i.name) AS company, max(s.on_date) AS latest FROM trade_insider_signals s
+              LEFT JOIN trade_instruments i ON i.cik = s.issuer_cik
+              LEFT JOIN trade_news_state st ON st.subject_kind = 'issuer' AND st.subject_key = s.issuer_cik
+             WHERE s.on_date >= ? AND (st.searched_at IS NULL OR st.searched_at < ?)
+               AND (s.kind = 'cluster_selling' OR s.value_usd >= 1000000 OR s.on_date >= ?)
+             GROUP BY s.issuer_cik ORDER BY latest DESC LIMIT ?`).all(d14, since, d7, Math.max(1, Math.ceil(limit / 2)));
+        return [...people.map((p) => ({ kind: 'person', ...p })), ...issuers.filter((x) => x.company || x.symbol).map((x) => ({ kind: 'issuer', ...x }))];
+    }
+
+    /** The words a subject is searched by: a person with their company, a company with its ticker. */
+    function queryOf(s) {
+        const company = String(s.company || '').replace(/\b(INC|CORP|CORPORATION|HOLDINGS|LTD|PLC|CO)\b\.?/gi, '').replace(/\s+/g, ' ').trim();
+        return s.kind === 'person' ? `"${s.name}" ${company || s.symbol || ''} shares`.trim().slice(0, 200) : `${company || s.symbol} ${s.symbol ? `(${s.symbol})` : ''} stock insiders`.trim().slice(0, 200);
+    }
+
+    async function searchFor(s) {
+        if (!ai || !ai.search) return { found: 0, kept: 0 };
+        const query = queryOf(s);
+        const r = await ai.search({ q: query, category: 'news', free_only: true, limit: 8 });
+        const results = r && r.ok && r.body && Array.isArray(r.body.results) ? r.body.results : [];
+        let kept = 0;
+        for (const x of results.slice(0, 8)) {
+            if (!x || typeof x.url !== 'string' || !/^https:\/\//.test(x.url) || !x.title) continue;
+            const got = await q.keep.get({ id: newId('tnw', store.now()), kind: s.kind, key: s.key, url: x.url.slice(0, 1000), title: String(x.title).slice(0, 300), host: host(x.url),
+                snippet: String(x.excerpt || x.snippet || '').slice(0, 500) || null, published: day(x.published), query, at: store.now() });
+            if (got) kept++;
+        }
+        await q.searched.run(s.kind, s.key, store.now(), results.length);
+        return { found: results.length, kept };
+    }
+
+    async function tick(limit = 6) {
+        const out = { searched: 0, kept: 0, failed: 0 };
+        for (const s of await due(limit)) {
+            try { const r = await searchFor(s); out.searched++; out.kept += r.kept; } catch (err) { out.failed++; log.warn(`[Trade] news for ${s.kind} ${s.key}: ${err.message}`); }
+        }
+        return out;
+    }
+
+    const view = (r) => ({ title: r.title, url: r.url, source: r.source_host, snippet: r.snippet, published: r.published, found_at: new Date(Number(r.found_at)).toISOString(),
+        subject: { kind: r.subject_kind, key: r.subject_key, ...(r.name ? { name: r.name, slug: r.slug } : {}), ...(r.symbol ? { symbol: r.symbol } : {}) } });
+    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit)).map(view);
+    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit)).map(view);
+    async function recent({ limit = 50 } = {}) {
+        return (await db.prepare(`SELECT n.*, p.name, p.slug, COALESCE(i.symbol, NULL) AS symbol FROM trade_news n
+              LEFT JOIN trade_people p ON n.subject_kind = 'person' AND p.id = n.subject_key
+              LEFT JOIN trade_instruments i ON n.subject_kind = 'issuer' AND i.cik = n.subject_key
+             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(200, limit))).map(view);
+    }
+    return { due, queryOf, searchFor, tick, forPerson, forIssuer, recent };
+}
+
+module.exports = { createNews };

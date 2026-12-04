@@ -96,6 +96,7 @@ ${pf.positions.length ? html`<p class="pp-total"><strong>${usd(pf.total_usd)}</s
 <p class="muted">Only what they report to the SEC as an insider: other investments, private companies and cash are not in it.</p>` : html`<p class="empty">No priced holdings yet: their filings name no common stock with a reported price.</p>`}
 <p>Last 90 days: sold <strong>${usd(p.last_90_days.sold_usd)}</strong> · bought <strong>${usd(p.last_90_days.bought_usd)}</strong></p></section>
 <section aria-labelledby="pp-sigs"><h2 id="pp-sigs">Signals</h2>${signalList(p.signals)}</section>
+${p.news && p.news.length ? html`<section aria-labelledby="pp-news"><h2 id="pp-news">In the news</h2>${newsList(p.news)}</section>` : ''}
 <section aria-labelledby="pp-hold"><h2 id="pp-hold">Everything they hold</h2>
 ${p.holdings.length ? html`<ul class="pp-holdings">${p.holdings.map((h) => html`<li>${company(h.symbol)} · ${h.security || 'security'}${h.direct === 'I' ? html` <small>(indirect${h.nature ? `: ${h.nature}` : ''})</small>` : ''}: <strong>${shares(h.shares)}</strong> <small>as of ${h.as_of}</small></li>`)}</ul>` : html`<p class="empty">No holdings reported yet.</p>`}</section>
 <section aria-labelledby="pp-tx"><h2 id="pp-tx">Every trade and grant they reported</h2>${rowsTable(p.rows, { who: false })}<p><a href="${personHref(p)}.json">This page as JSON</a></p></section>`;
@@ -125,6 +126,20 @@ ${signalList(list)}
 ${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}before=${next}">Older</a></p>` : ''}`;
 }
 
+/** News items as found (title, source, date), each linking out. */
+function newsList(list, { who = false } = {}) {
+    if (!list.length) return html`<p class="empty">No news found yet.</p>`;
+    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? ` · ${n.published}` : ''}${who && n.subject.name ? html` · about <a href="${personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && n.subject.symbol ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>`;
+}
+
+function newsPage({ list }) {
+    return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'News' }]))}
+<h1>News about the people and companies moving</h1>
+<p class="lede">What OpenVibe.Exchange's search finds about the insiders and companies with fresh signals, as the sources wrote it, newest first. ${DISCLAIMER}</p>
+${newsList(list, { who: true })}
+<p>As JSON: <a href="/api/v1/news">/api/v1/news</a></p>`;
+}
+
 /** The instrument page's insider section. */
 function issuerSection(x) {
     if (!x || (!x.insiders.length && !x.rows.length)) return '';
@@ -133,10 +148,12 @@ function issuerSection(x) {
 <p>Last 90 days: <strong>${usd(l.sold_usd)}</strong> sold by ${l.sellers} · <strong>${usd(l.bought_usd)}</strong> bought by ${l.buyers}${x.price ? html` · last price an insider reported $${Number(x.price.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} on ${x.price.on}` : ''}</p>
 ${x.signals.length ? signalList(x.signals.slice(0, 5)) : ''}
 ${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li><a href="${personHref(i.person)}">${i.person.name}</a> <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
-${rowsTable(x.rows.slice(0, 10))}</section>`;
+${rowsTable(x.rows.slice(0, 10))}
+${x.news && x.news.length ? html`<h3>In the news</h3>${newsList(x.news)}` : ''}</section>`;
 }
 
 const STYLES = `
+.pp-news{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}.pp-news li p{margin:.2rem 0 0;color:var(--muted,#6b7280);font-size:.9rem}.pp-news small{color:var(--muted,#6b7280)}
 .pp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.25rem}
 .pp-movers{margin:0;padding-left:1.25rem;display:grid;gap:.5rem}.pp-movers li{line-height:1.4}.pp-movers strong{margin-left:.35rem}.pp-movers small{display:block;color:var(--muted,#6b7280)}
 .pp-signals{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.pp-signals li{display:flex;gap:.6rem;align-items:baseline;padding:.55rem .7rem;border-radius:.6rem;border:1px solid var(--line,rgba(127,127,127,.25))}
@@ -150,4 +167,4 @@ const STYLES = `
 .pp-table td::before{content:attr(data-label);color:var(--muted,#6b7280);text-align:left;flex:none}.pp-table td:first-child{font-weight:600}.pp-scroll{overflow:visible}}
 `;
 
-module.exports = { STYLES, peoplePage, personPage, insidersPage, signalsPage, issuerSection, signalWords, personHref, usd };
+module.exports = { STYLES, newsPage, newsList, peoplePage, personPage, insidersPage, signalsPage, issuerSection, signalWords, personHref, usd };

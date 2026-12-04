@@ -125,7 +125,13 @@ function createAi({ config, fetchImpl = globalThis.fetch }) {
         return runView(out.body && out.body.run);
     }
 
-    return { enabled, WORKFLOW, run, start, get, DONE, FAILED };
+    /**
+     * OpenVibe.Exchange's search (12-04, domain/news.js): POST /v1/search with this service's token. → { status, ok, body }
+     * (body.results: [{ title, url, published, snippet, excerpt }]). The caller sets free_only to keep it free.
+     */
+    const search = (body) => request('POST', '/v1/search', body, 30_000);
+
+    return { enabled, WORKFLOW, run, start, get, search, DONE, FAILED };
 }
 
 module.exports = { createAi, AiError, WORKFLOW };

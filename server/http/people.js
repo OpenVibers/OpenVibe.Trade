@@ -59,6 +59,7 @@ function createPeoplePages(ctx) {
         const canonical = `/p/${Number(p.cik)}-${p.slug}`;
         if (json) { pub(res); return res.json(p); }
         if (key !== canonical.slice(3)) return res.redirect(301, canonical);
+        if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
         pub(res);
         common.page(req, res, {
             title: `${p.name}: stocks, trades and holdings`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
@@ -105,6 +106,15 @@ function createPeoplePages(ctx) {
             inlineStyles: [STYLES], body: views.signalsPage({ list, kinds, next }),
         });
     });
+    define(router, 'get', '/news', 'showNews', async (req, res) => {
+        const list = ctx.news ? await ctx.news.recent({ limit: 60 }) : [];
+        pub(res, 120);
+        common.page(req, res, {
+            title: 'News about the people and companies moving', canonical: urls.abs('/news'), decision: listing('/news'),
+            description: 'News about insiders and companies with fresh signals from SEC filings, as OpenVibe.Exchange search finds it.',
+            inlineStyles: [STYLES], body: views.newsPage({ list }),
+        });
+    });
     define(router, 'get', '/signals.json', 'showSignalsJson', async (req, res) => {
         const { list, next } = await signalsOf(req);
         pub(res, 60);
@@ -137,6 +147,9 @@ function createPeopleApi(ctx) {
         const f = filterOf(req.query);
         const rows = await people.feed({ codes: f.codes, symbol: f.symbol, minUsd: Number(req.query.min_usd) > 0 ? Number(req.query.min_usd) : f.min, before: f.before, limit: Math.min(200, Number(req.query.limit) || 50) });
         res.json({ data: rows, next_before: rows.length ? rows[rows.length - 1].date : null });
+    });
+    define(router, 'get', '/news', 'listNews', async (req, res) => {
+        res.json({ data: ctx.news ? await ctx.news.recent({ limit: Math.min(200, Number(req.query.limit) || 50) }) : [] });
     });
     define(router, 'get', '/signals', 'listSignals', async (req, res) => {
         const kinds = String(req.query.kind || '').split(',').filter((k) => KINDS.includes(k));
