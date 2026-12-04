@@ -122,6 +122,16 @@ function load(env = process.env) {
             minIntervalMs: Math.max(int(env.TRADE_INSIDERS_MIN_INTERVAL_MS, 250), 110),
         },
 
+        // Markets (domain/markets.js, clients/coingecko.js; 12-04): every intervalMs the top coins and gold and silver
+        // (by their tokens) are read from CoinGecko's public API, calls spaced minIntervalMs apart.
+        markets: {
+            enabled: env.TRADE_MARKETS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_MARKETS_INTERVAL_MS, 5 * 60_000), 60_000),
+            top: Math.min(Math.max(int(env.TRADE_MARKETS_TOP, 100), 10), 250),
+            minIntervalMs: Math.max(int(env.TRADE_MARKETS_MIN_INTERVAL_MS, 6000), 1000),
+            coingeckoKey: String(env.TRADE_COINGECKO_KEY || ''),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),

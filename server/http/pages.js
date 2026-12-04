@@ -217,13 +217,19 @@ function createPages(ctx) {
             feeds: ['rss', 'atom', 'json'].map((t) => ({ type: t, href: urls.path.documentsFeed(instrument, t), title: `${instrument.symbol} documents` })),
             // The compact observation rows, the folds and the one-tap watch/alert forms use the OpenVibe Kit's tokens.
             styles: ['kit.css', 'kit-data.css'],
-            inlineStyles: [views.observationStyles, require('../render/people').STYLES],
+            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES],
             personal: Boolean(signedIn),
             body: views.instrumentPage({
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
                 brief: await ctx.briefs.latest(instrument),
                 insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).catch(() => null) : null,
+                price: await (async () => {
+                    const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
+                    if (!quote) return null;
+                    const range = ['1d', '7d', '30d', '1y'].includes(req.query.range) ? req.query.range : '7d';
+                    return { quote, range, symbol: instrument.symbol, points: await ctx.markets.history(instrument.id, range) };
+                })(),
                 briefs: { canAsk: ctx.briefs.enabled && Boolean(instrument.cik || data.observations.length || total) },
                 viewer, watchlists: signedIn ? await watchlists.forOwner(viewer.subject) : [], csrf: common.csrf(req), loginHref: common.loginHref(req), limits: config.limits,
             }),

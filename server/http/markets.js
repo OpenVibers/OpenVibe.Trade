@@ -1,0 +1,70 @@
+'use strict';
+/**
+ * Markets (12-04; domain/markets.js, render/markets.js):
+ *   GET /markets                    gold and silver, the top coins, the insiders selling most
+ *   GET /crypto                     every coin read, by market cap
+ *   GET /api/v1/quotes?kind=        the latest quotes of a kind (crypto, commodity, equity)
+ *   GET /api/v1/quotes/:symbol      one quote
+ *   GET /api/v1/history/:symbol?range=1d|7d|30d|1y|all   its price points
+ * Information only (ADR-025).
+ */
+const express = require('express');
+const seo = require('openvibe-publishing/seo');
+const { define } = require('./routes');
+const views = require('../render/markets');
+const people = require('../render/people');
+
+const KINDS = ['crypto', 'commodity', 'equity', 'fund', 'index', 'currency'];
+
+function createMarketsPages(ctx) {
+    const { markets, common, urls } = ctx;
+    const router = express.Router();
+    const listing = (path) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: 200 }, { policy: { minWords: 0 } });
+    define(router, 'get', '/markets', 'showMarkets', async (req, res) => {
+        const [crypto, metals, movers, stats] = await Promise.all([markets.list({ kind: 'crypto', limit: 100 }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats()]);
+        res.set('Cache-Control', 'public, max-age=60');
+        common.page(req, res, {
+            title: 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision: listing('/markets'),
+            description: 'Crypto by market cap, gold and silver, priced every few minutes with their source and time, and the insiders selling the most.',
+            inlineStyles: [people.STYLES, views.STYLES], body: views.marketsPage({ crypto, metals, movers, stats }),
+        });
+    });
+    define(router, 'get', '/crypto', 'showCrypto', async (req, res) => {
+        const list = await markets.list({ kind: 'crypto', limit: 250 });
+        res.set('Cache-Control', 'public, max-age=60');
+        common.page(req, res, {
+            title: 'Crypto by market cap', canonical: urls.abs('/crypto'), decision: listing('/crypto'),
+            description: 'The largest crypto coins by market cap: price, 24-hour and 7-day change, market cap and volume, every few minutes.',
+            inlineStyles: [people.STYLES, views.STYLES], body: views.cryptoPage({ list }),
+        });
+    });
+    return router;
+}
+
+function createMarketsApi(ctx) {
+    const { markets, instruments } = ctx;
+    const router = express.Router();
+    const problem = (res, status, detail) => res.status(status).type('application/problem+json').json({ type: 'about:blank', title: status === 404 ? 'Not found' : 'Bad request', status, detail });
+    define(router, 'get', '/quotes', 'listQuotes', async (req, res) => {
+        const kind = KINDS.includes(req.query.kind) ? req.query.kind : 'crypto';
+        res.set('Cache-Control', 'public, max-age=60');
+        res.json({ kind, data: await markets.list({ kind, limit: Math.min(250, Number(req.query.limit) || 100) }) });
+    });
+    define(router, 'get', '/quotes/:symbol', 'showQuote', async (req, res) => {
+        const i = await instruments.bySymbol(req.params.symbol);
+        const qd = i ? await markets.quote(i.id) : null;
+        if (!qd) return problem(res, 404, 'No quote for that symbol');
+        res.set('Cache-Control', 'public, max-age=60');
+        res.json(qd);
+    });
+    define(router, 'get', '/history/:symbol', 'showPriceHistory', async (req, res) => {
+        const i = await instruments.bySymbol(req.params.symbol);
+        if (!i) return problem(res, 404, 'No such symbol');
+        const range = Object.keys(markets.RANGES).includes(req.query.range) ? req.query.range : '7d';
+        res.set('Cache-Control', 'public, max-age=60');
+        res.json({ symbol: i.symbol, range, points: await markets.history(i.id, range) });
+    });
+    return router;
+}
+
+module.exports = { createMarketsPages, createMarketsApi };

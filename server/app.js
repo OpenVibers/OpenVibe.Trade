@@ -107,7 +107,11 @@ async function createApp(opts = {}) {
     ctx.facts = require('./domain/facts').createFacts({ store, ctx, sec: ctx.sec, log });
     // People (12-04): insiders from SEC's ownership filings, their holdings and the signals read from them.
     ctx.edgar = opts.edgar || require('./clients/edgar').createEdgar({ config, fetchImpl });
-    ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log });
+    // Markets (12-04): quotes and history (crypto, gold, silver; stocks once a source is set). People value holdings
+    // at a market quote when there is a fresh one.
+    ctx.coingecko = opts.coingecko || require('./clients/coingecko').createCoinGecko({ config, fetchImpl });
+    ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
+    ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
     ctx.briefs = require('./domain/briefs').createBriefs({ store, config, ctx, ai: ctx.ai, log });
     // The market-wide brief (domain/market-briefs.js), through the same OpenVibe.AI seam.
@@ -126,7 +130,7 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
@@ -264,6 +268,7 @@ async function createApp(opts = {}) {
     }
     // People (12-04): insiders' holdings, trades and signals, as JSON (before the API's own not-found answer).
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
 
     // ── Pages (the viewer is resolved for browsers only; service tokens are not identities here) ──
@@ -274,6 +279,7 @@ async function createApp(opts = {}) {
     app.use(createEditor(ctx));
 
     app.use(require('./http/people').createPeoplePages(ctx));
+    app.use(require('./http/markets').createMarketsPages(ctx));
     const pageRoutes = createPages(ctx);
     // The agent layer (openvibe-shared/agent-layer): /.well-known/agent.json and the Markdown twins of the
     // public pages. Mounted before the page routes but gated to twin requests only, so a browser keeps the

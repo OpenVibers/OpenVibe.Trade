@@ -428,6 +428,7 @@ ${observationsList(instrument, observations, new Map(sources.map((s) => [s.key, 
 <li>Information only; not investment advice. There is no trading here.</li>
 </ul></details></section>
 ${personalTools(instrument, d)}
+${d.price ? raw(String(require('./markets').priceSection(d.price))) : ''}
 ${d.insiders ? raw(String(require('./people').issuerSection(d.insiders))) : ''}
 ${contextSection(instrument, context, urls, { pending: d.pending, editor: d.viewer && d.viewer.editor })}
 ${documentsSection(instrument, documents, { pager: d.pager, urls })}

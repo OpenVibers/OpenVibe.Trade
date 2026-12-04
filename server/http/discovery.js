@@ -56,6 +56,8 @@ function shared(build, ttlMs, now) {
 const PUBLIC_PAGES = [
     { path: '/', sitemap: true, title: 'OpenVibe.Trade home', text: 'AI briefs written only from SEC numbers and filings, euro reference rates, new annual and quarterly reports, and the newest filings by form. Information only; there is no trading here.' },
     { path: '/instruments', sitemap: true, title: 'Companies and currencies', text: 'Every instrument OpenVibe.Trade covers, the newest filing or figure first; each page states its observations, their source and when they were retrieved.' },
+    { path: '/markets', sitemap: true, title: 'Markets', text: 'Crypto by market cap, gold and silver, priced every few minutes with their source and time.' },
+    { path: '/crypto', sitemap: true, title: 'Crypto by market cap', text: 'The largest coins: price, 24-hour and 7-day change, market cap and volume; /api/v1/quotes?kind=crypto as JSON.' },
     { path: '/people', sitemap: true, title: 'People and their stocks', text: 'Chief executives, directors and big owners from SEC Form 4 filings: what they hold, what they buy and sell, their portfolios and sell-off signals.' },
     { path: '/insiders', sitemap: true, title: 'Insider trades', text: 'Insider buys and sells on the market as they are filed with the SEC, newest first; /insiders.json is the same as JSON.' },
     { path: '/signals', sitemap: true, title: 'Signals from insider filings', text: 'When insiders sell a big share of their stake, sell for the first time in years, sell together, or buy with their own money.' },
@@ -133,6 +135,7 @@ function createDiscovery(ctx) {
                 { title: 'Start here', links: [
                     { title: 'Front page', url: abs('/'), note: 'AI briefs, euro reference rates, new annual and quarterly reports, filings by form, newest filings' },
                     { title: 'Companies and currencies', url: abs('/instruments'), note: 'all instruments, the newest filing or figure first; each instrument page has a JSON twin, so append .json to any instrument URL (/i/<SYMBOL>.json)' },
+                    { title: 'Markets', url: abs('/markets'), note: 'crypto, gold and silver prices with source and time; /api/v1/quotes, /api/v1/history/<SYMBOL>' },
                     { title: 'People', url: abs('/people'), note: 'insiders from SEC Form 4: holdings, trades, portfolios; /p/<CIK>-<name>.json per person, /api/v1/people?q=' },
                     { title: 'Insider trades', url: abs('/insiders'), note: 'market buys and sells as filed; /insiders.json, /api/v1/insiders' },
                     { title: 'Signals', url: abs('/signals'), note: 'big sales, stakes sold off, several insiders selling, buys with their own money; /signals.json' },
