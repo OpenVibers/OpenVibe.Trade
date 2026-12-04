@@ -38,7 +38,7 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.match(init.body.result.instructions, /Information only/);
         const list = await rpc('tools/list');
         const names = list.body.result.tools.map((x) => x.name);
-        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'funds', 'fund', 'fund_holders', 'game_market', 'game_item', 'news']);
+        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'funds', 'fund', 'fund_holders', 'game_market', 'game_item', 'congress_trades', 'congress_members', 'congress_member', 'news']);
         assert.ok(list.body.result.tools.every((x) => x.annotations.readOnlyHint === true && x.annotations.destructiveHint === false));
     });
 
@@ -60,6 +60,9 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.deepStrictEqual((await call('game_market', { game: 'osrs' })).data, { game: 'osrs', data: [] });
         assert.match((await call('game_market', { game: 'wow' })).error, /game must be one of osrs, hypixel/);
         assert.match((await call('game_item', { game: 'osrs', id: '20997' })).error, /Nothing found/);
+        assert.deepStrictEqual((await call('congress_trades', { symbol: 'ACME' })).data, { data: [] });
+        assert.deepStrictEqual((await call('congress_members', {})).data, { days: 90, data: [] });
+        assert.match((await call('congress_member', { id: 7 })).error, /Nothing found/);
         assert.ok(acme);
     });
 

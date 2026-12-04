@@ -177,6 +177,26 @@ Trade shows only what a source stated:
   Price section with an inline SVG chart (1d/7d/30d/1y) on each priced instrument page; API `/api/v1/quotes?kind=`,
   `/api/v1/quotes/:symbol`, `/api/v1/history/:symbol?range=`. People's holdings are valued at a fresh market quote
   when there is one. Stock prices wait for a stock price source with a key. `TRADE_MARKETS=off` stops it.
+- **Funds** (12-04; `domain/funds.js`, `clients/openfigi.js`, migration `0014`): 37 well-known managers' quarterly 13F
+  reports from EDGAR (Berkshire Hathaway, Bridgewater, ARK …), each as filed with one security's rows added together,
+  what changed from the quarter before (new, added, cut, sold out), CUSIPs mapped to tickers by OpenFIGI. Pages
+  `/funds`, `/f/<CIK>-<name>` (and `.json`), "Funds that hold it" on company pages; API `/api/v1/funds`,
+  `/api/v1/funds/:cik`, `/api/v1/holders/:symbol`. `TRADE_FUNDS=off` stops it.
+- **Game economies** (12-04; `domain/games.js`, `clients/games.js`, migration `0015`): in-game prices, in each game's
+  own coin, from games that publish their markets: Old School RuneScape's Grand Exchange (the RuneScape Wiki's
+  real-time prices) and Hypixel SkyBlock's bazaar, every 15 minutes, with hourly history for each game's 400 most traded
+  items. Pages `/games`, `/games/<game>`, `/games/<game>/<id>-<name>`; API `/api/v1/games…`. Information only: nothing
+  here sells game items for money. `TRADE_GAMES=off` stops it.
+- **Congress** (12-04; `domain/congress.js`, `clients/house.js`, migration `0016`): members of the House and the trades
+  they report to the Clerk under the STOCK Act (within 45 days, amounts as ranges). The Clerk's yearly index (this year
+  and the last, `TRADE_CONGRESS_YEARS`) is read every three hours, then up to `TRADE_CONGRESS_PER_TICK` reports each
+  15 minutes, the newest filed first, from their PDFs with poppler's `pdftotext -layout` (the host needs
+  `poppler-utils`; `TRADE_PDFTOTEXT` names another binary). A scanned paper report is recorded as scanned and linked.
+  A trade reported more than 45 days after it was made is marked. Pages `/congress` (`?side=P|S`),
+  `/congress/<id>-<name>` (and `.json`), "Congress trades in it" on company pages, a Congress tab on the front page;
+  API `/api/v1/congress/trades?symbol=&member=&side=&sort=traded|filed`, `/api/v1/congress/members`,
+  `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
+  `congress_member`. `TRADE_CONGRESS=off` stops it.
 
 ### Routes (server-rendered, useful without JavaScript)
 

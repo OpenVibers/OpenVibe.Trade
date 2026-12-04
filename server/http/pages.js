@@ -77,20 +77,21 @@ function createPages(ctx) {
         const rates = await Promise.all(rateRows.map(async (r) => ({ ...r, dto: await observations.dto(r.latest, { now }) })));
         // Trade v2 (12-04): the people moving the market, the signals, prices and the game economies, first.
         const soft = (p) => Promise.resolve(p).catch(() => null);
-        const [people, sellers, buyers, signals, crypto, metals, osrs, hypixel] = await Promise.all([
+        const [people, sellers, buyers, signals, crypto, metals, osrs, hypixel, congressTrades, congressStats] = await Promise.all([
             ctx.people ? soft(ctx.people.stats()) : null, ctx.people ? soft(ctx.people.movers({ side: 'S', limit: 6 })) : null, ctx.people ? soft(ctx.people.movers({ side: 'P', limit: 4 })) : null,
             ctx.people ? soft(ctx.people.recentSignals({ limit: 6 })) : null, ctx.markets ? soft(ctx.markets.list({ kind: 'crypto', limit: 8 })) : null,
             ctx.markets ? soft(ctx.markets.list({ kind: 'commodity' })) : null, ctx.gameMarkets ? soft(ctx.gameMarkets.list('osrs', { limit: 5 })) : null,
             ctx.gameMarkets ? soft(ctx.gameMarkets.list('hypixel', { limit: 5 })) : null,
+            ctx.congress ? soft(ctx.congress.recent({ sort: 'filed', limit: 6 })) : null, ctx.congress ? soft(ctx.congress.stats()) : null,
         ]);
         const faq = home.faqItems();
         const data = {
             stats: {
                 companies: (kinds.equity || 0) + (kinds.fund || 0), currencies: kinds.currency || 0, instruments: Object.values(kinds).reduce((a, b) => a + b, 0),
                 filings: docStats.total, filingsDay: docStats.day, figureCompanies: obsStats.companies, briefs: briefStats.total,
-                people: people ? people.people : 0, insiderRows: people ? people.rows : 0, coins: crypto ? crypto.length : 0,
+                people: people ? people.people : 0, insiderRows: people ? people.rows : 0, coins: crypto ? crypto.length : 0, congressTrades: congressStats ? congressStats.trades : 0,
             },
-            v2: { sellers: sellers || [], buyers: buyers || [], signals: signals || [], crypto: crypto || [], metals: metals || [], osrs: osrs || [], hypixel: hypixel || [] },
+            v2: { sellers: sellers || [], buyers: buyers || [], signals: signals || [], crypto: crypto || [], metals: metals || [], osrs: osrs || [], hypixel: hypixel || [], congress: congressTrades || [] },
             // The home shows only a reviewed brief; while none is reviewed it links to the unreviewed one's page.
             marketBrief, marketBriefPending: marketBrief ? null : marketBriefPending,
             briefs, rates, reports: await withInstruments(reportDocs), forms, recent: await withInstruments(recentDocs),
@@ -228,7 +229,7 @@ function createPages(ctx) {
             feeds: ['rss', 'atom', 'json'].map((t) => ({ type: t, href: urls.path.documentsFeed(instrument, t), title: `${instrument.symbol} documents` })),
             // The compact observation rows, the folds and the one-tap watch/alert forms use the OpenVibe Kit's tokens.
             styles: ['kit.css', 'kit-data.css'],
-            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES],
+            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES],
             personal: Boolean(signedIn),
             body: views.instrumentPage({
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
@@ -236,6 +237,7 @@ function createPages(ctx) {
                 brief: await ctx.briefs.latest(instrument),
                 insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null,
                 holders: ctx.funds ? await ctx.funds.holders(instrument.symbol).catch(() => []) : [],
+                congress: ctx.congress && instrument.symbol ? await ctx.congress.symbol(instrument.symbol, { limit: 12 }).catch(() => []) : [],
                 price: await (async () => {
                     const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
                     if (!quote) return null;
