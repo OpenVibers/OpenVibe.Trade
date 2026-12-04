@@ -272,6 +272,16 @@ async function createApp(opts = {}) {
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
+    // MCP (12-04, server/mcp.js): everything Trade shows as tools for agents; public information, read only.
+    {
+        const tradeMcp = require('./mcp').createTradeMcp(ctx);
+        const { define: defineRoute } = require('./http/routes');
+        const mcpRouter = express.Router();
+        defineRoute(mcpRouter, 'post', '/mcp', 'answerMcp', rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false }), express.json({ limit: '256kb' }),
+            (req, res, next) => { tradeMcp.handler(req, res).catch(next); });
+        defineRoute(mcpRouter, 'all', '/mcp', 'refuseMcpMethod', (req, res) => res.status(405).set('Allow', 'POST').json({ error: 'POST a JSON-RPC request.' }));
+        app.use(mcpRouter);
+    }
 
     // ── Pages (the viewer is resolved for browsers only; service tokens are not identities here) ──
     app.use(ctx.viewers.middleware({ services: false }));

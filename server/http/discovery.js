@@ -136,6 +136,7 @@ function createDiscovery(ctx) {
                 { title: 'Start here', links: [
                     { title: 'Front page', url: abs('/'), note: 'AI briefs, euro reference rates, new annual and quarterly reports, filings by form, newest filings' },
                     { title: 'Companies and currencies', url: abs('/instruments'), note: 'all instruments, the newest filing or figure first; each instrument page has a JSON twin, so append .json to any instrument URL (/i/<SYMBOL>.json)' },
+                    { title: 'MCP for agents', url: abs('/mcp'), note: 'POST JSON-RPC: find_people, person, insider_trades, signals, movers, company_insiders, quotes, quote, news; public, read only' },
                     { title: 'Markets', url: abs('/markets'), note: 'crypto, gold and silver prices with source and time; /api/v1/quotes, /api/v1/history/<SYMBOL>' },
                     { title: 'People', url: abs('/people'), note: 'insiders from SEC Form 4: holdings, trades, portfolios; /p/<CIK>-<name>.json per person, /api/v1/people?q=' },
                     { title: 'Insider trades', url: abs('/insiders'), note: 'market buys and sells as filed; /insiders.json, /api/v1/insiders' },
