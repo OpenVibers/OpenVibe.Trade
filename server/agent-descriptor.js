@@ -5,7 +5,7 @@
 module.exports = {
     id: 'trade',
     name: 'OpenVibe.Trade',
-    purpose: 'Markets and the people moving them, from public sources: insiders from SEC Form 4 (holdings, every buy and sale, portfolios, sell-off signals), famous funds from 13F, company figures and filings, crypto, gold and silver prices with history, game economies and news; every number keeps its date and source.',
+    purpose: 'Markets and the people moving them, from public sources: insiders from SEC Form 4 (holdings, every buy and sale, portfolios, sell-off signals), famous funds from 13F, members of Congress and their STOCK Act trades, company figures and filings, crypto, gold and silver prices with history, game economies and news; every number keeps its date and source.',
     home: 'https://openvibe.trade',
     site: 'openvibe.trade',
     api: '/api/v1',

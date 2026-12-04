@@ -156,6 +156,17 @@ function load(env = process.env) {
             intervalMs: Math.max(int(env.TRADE_GAMES_INTERVAL_MS, 15 * 60_000), 5 * 60_000),
         },
 
+        // Congress (domain/congress.js; 12-04): the House Clerk's disclosure indexes for this year and the last (every
+        // three hours), then every intervalMs up to perTick periodic transaction reports read, the newest first, with
+        // poppler's pdftotext.
+        congress: {
+            enabled: env.TRADE_CONGRESS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_CONGRESS_INTERVAL_MS, 15 * 60_000), 60_000),
+            perTick: Math.min(Math.max(int(env.TRADE_CONGRESS_PER_TICK, 8), 0), 40),
+            years: Math.min(Math.max(int(env.TRADE_CONGRESS_YEARS, 2), 1), 5),
+            pdftotext: String(env.TRADE_PDFTOTEXT || 'pdftotext'),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),

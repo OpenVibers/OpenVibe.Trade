@@ -15,7 +15,7 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, news = null, ai = null, funds = null, gameMarkets = null, log = console }) {
+function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, news = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
     let fundsTimer = null;
     let fundsRunning = false;
     /** Funds (domain/funds.js): a few managers' newest 13F reports. */
@@ -23,6 +23,14 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         if (!funds || !config.funds || !config.funds.enabled || fundsRunning) return null;
         fundsRunning = true;
         try { return await funds.tick(config.funds.perTick); } catch (err) { log.error('[Trade] funds tick failed:', err.message); return null; } finally { fundsRunning = false; }
+    }
+    let congressTimer = null;
+    let congressRunning = false;
+    /** Congress (domain/congress.js): the House indexes, then a few transaction reports. */
+    async function congressTick() {
+        if (!congress || !config.congress || !config.congress.enabled || congressRunning) return null;
+        congressRunning = true;
+        try { return await congress.tick({ perTick: config.congress.perTick }); } catch (err) { log.error('[Trade] congress tick failed:', err.message); return null; } finally { congressRunning = false; }
     }
     let gamesTimer = null;
     let gamesRunning = false;
@@ -150,6 +158,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         newsTick,
         fundsTick,
         gamesTick,
+        congressTick,
         marketBriefsTick,
         start() {
             if (!config.worker.enabled) return;
@@ -168,6 +177,11 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 fundsTimer = setInterval(() => fundsTick().catch(() => {}), config.funds.intervalMs);
                 fundsTimer.unref();
                 setTimeout(() => fundsTick().catch(() => {}), 90_000).unref();
+            }
+            if (congress && config.congress && config.congress.enabled) {
+                congressTimer = setInterval(() => congressTick().catch(() => {}), config.congress.intervalMs);
+                congressTimer.unref();
+                setTimeout(() => congressTick().catch(() => {}), 120_000).unref();
             }
             if (gameMarkets && config.games && config.games.enabled) {
                 gamesTimer = setInterval(() => gamesTick().catch(() => {}), config.games.intervalMs);
@@ -195,7 +209,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); },
     };
 }
 
