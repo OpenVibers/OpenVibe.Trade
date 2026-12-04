@@ -140,7 +140,7 @@ function createDiscovery(ctx) {
                 { title: 'Start here', links: [
                     { title: 'Front page', url: abs('/'), note: 'AI briefs, euro reference rates, new annual and quarterly reports, filings by form, newest filings' },
                     { title: 'Companies and currencies', url: abs('/instruments'), note: 'all instruments, the newest filing or figure first; each instrument page has a JSON twin, so append .json to any instrument URL (/i/<SYMBOL>.json)' },
-                    { title: 'MCP for agents', url: abs('/mcp'), note: 'POST JSON-RPC: find_people, person, insider_trades, signals, movers, company_insiders, quotes, quote, news; public, read only' },
+                    { title: 'MCP for agents', url: abs('/mcp'), note: 'POST JSON-RPC: find_people, person, insider_trades, signals, movers, company_insiders, quotes, quote, funds, fund, fund_holders, game_market, game_item, news; public, read only' },
                     { title: 'Funds', url: abs('/funds'), note: 'famous managers\' 13F portfolios and quarter-over-quarter changes; /f/<CIK>-<name>.json, /api/v1/funds, /api/v1/holders/<TICKER>' },
                     { title: 'Game economies', url: abs('/games'), note: 'in-game prices (OSRS Grand Exchange, Hypixel SkyBlock bazaar); /api/v1/games/<game>?sort=traded|gainers|losers' },
                     { title: 'Markets', url: abs('/markets'), note: 'crypto, gold and silver prices with source and time; /api/v1/quotes, /api/v1/history/<SYMBOL>' },

@@ -33,6 +33,12 @@ const TOOLS = [
     tool('company_insiders', 'A company\'s insiders', 'A company\'s insiders (by ticker or CIK): who they are, what they hold, the last 90 days of buying and selling, its signals and news.', { symbol: SYMBOL, cik: CIK }),
     tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap, commodity: gold and silver): price, 24 h and 7 d change, market cap, volume, source and time.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, limit: LIMIT(250, 100) }),
     tool('quote', 'A price', 'One instrument\'s latest price with its source and time, and its price history over a range.', { symbol: SYMBOL, range: { type: 'string', enum: ['1d', '7d', '30d', '1y', 'all'] } }, ['symbol']),
+    tool('funds', 'Famous funds', 'Well-known investors\' and funds\' portfolios from SEC Form 13F (Berkshire Hathaway, Bridgewater, ARK …): each one\'s total, quarter and top holdings.'),
+    tool('fund', 'A fund\'s portfolio', 'One fund\'s holdings from its newest 13F (value, weight, shares) and what changed from the quarter before: new, added, cut, sold out.', { cik: CIK }, ['cik']),
+    tool('fund_holders', 'Funds holding a company', 'Which of the followed funds hold a company in their newest 13F, with shares, value and weight.', { symbol: SYMBOL }, ['symbol']),
+    tool('game_market', 'A game\'s market', 'In-game prices in a game that publishes its market (osrs: Old School RuneScape\'s Grand Exchange; hypixel: Hypixel SkyBlock\'s bazaar), in its own coin.', {
+        game: { type: 'string', enum: ['osrs', 'hypixel'] }, sort: { type: 'string', enum: ['traded', 'gainers', 'losers', 'price', 'name'] }, q: { type: 'string', maxLength: 60 }, limit: LIMIT(200, 50) }, ['game']),
+    tool('game_item', 'A game item', 'One in-game item\'s price (instant buy and sell), 24 h change, daily volume and price history.', { game: { type: 'string', enum: ['osrs', 'hypixel'] }, id: { type: 'string', pattern: '^[A-Za-z0-9_:.]{1,80}$' }, range: { type: 'string', enum: ['1d', '7d', '30d', '1y'] } }, ['game', 'id']),
     tool('news', 'News', 'News about the people and companies with fresh signals, as OpenVibe Exchange search found it (title, link, source, date), newest first.', { limit: LIMIT(200, 50) }),
 ];
 
@@ -67,6 +73,11 @@ function createTradeMcp(ctx) {
             if (!qd) return null;
             return { ...qd, range: a.range || '7d', history: await ctx.markets.history(i.id, a.range || '7d') };
         },
+        funds: async () => ({ data: ctx.funds ? await ctx.funds.list() : [] }),
+        fund: async (a) => (ctx.funds ? ctx.funds.fund(a.cik) : null),
+        fund_holders: async (a) => ({ symbol: a.symbol.toUpperCase(), data: ctx.funds ? await ctx.funds.holders(a.symbol) : [] }),
+        game_market: async (a) => { const list = ctx.gameMarkets ? await ctx.gameMarkets.list(a.game, { sort: a.sort || 'traded', q: a.q || '', limit: a.limit || 50 }) : null; return list ? { game: a.game, data: list } : null; },
+        game_item: async (a) => (ctx.gameMarkets ? ctx.gameMarkets.item(a.game, a.id, { range: a.range || '7d' }) : null),
         news: async (a) => ({ data: ctx.news ? await ctx.news.recent({ limit: a.limit || 50 }) : [] }),
     };
 
