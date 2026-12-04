@@ -223,7 +223,7 @@ function createPages(ctx) {
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
                 brief: await ctx.briefs.latest(instrument),
-                insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).catch(() => null) : null,
+                insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null,
                 price: await (async () => {
                     const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
                     if (!quote) return null;
