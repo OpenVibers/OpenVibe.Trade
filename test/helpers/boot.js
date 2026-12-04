@@ -50,7 +50,7 @@ async function boot(opts = {}) {
     let built = null;
     async function start() {
         const config = configLib.load(env);
-        built = await createApp({ config, telemetrySink: opts.telemetrySink, store: createStore(testdb.db, { now: clock.now }), now: clock.now, log: opts.log || quiet, limitsNow: opts.limitsNow, indexnow: opts.indexnow, accountSend: opts.accountSend, sec: opts.sec, ai: opts.ai, edgar: opts.edgar, coingecko: opts.coingecko, openfigi: opts.openfigi });
+        built = await createApp({ config, telemetrySink: opts.telemetrySink, store: createStore(testdb.db, { now: clock.now }), now: clock.now, log: opts.log || quiet, limitsNow: opts.limitsNow, indexnow: opts.indexnow, accountSend: opts.accountSend, sec: opts.sec, ai: opts.ai, edgar: opts.edgar, coingecko: opts.coingecko, openfigi: opts.openfigi, games: opts.games });
         await built.ctx.jwks.keys();
         server = await new Promise((resolve) => { const s = http.createServer(built.app); s.listen(0, '127.0.0.1', () => resolve(s)); });
         t.base = `http://127.0.0.1:${server.address().port}`;

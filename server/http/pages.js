@@ -75,22 +75,33 @@ function createPages(ctx) {
             documents.recent(8), instruments.page({ limit: 8, offset: 0 }),
         ]);
         const rates = await Promise.all(rateRows.map(async (r) => ({ ...r, dto: await observations.dto(r.latest, { now }) })));
+        // Trade v2 (12-04): the people moving the market, the signals, prices and the game economies, first.
+        const soft = (p) => Promise.resolve(p).catch(() => null);
+        const [people, sellers, buyers, signals, crypto, metals, osrs, hypixel] = await Promise.all([
+            ctx.people ? soft(ctx.people.stats()) : null, ctx.people ? soft(ctx.people.movers({ side: 'S', limit: 6 })) : null, ctx.people ? soft(ctx.people.movers({ side: 'P', limit: 4 })) : null,
+            ctx.people ? soft(ctx.people.recentSignals({ limit: 6 })) : null, ctx.markets ? soft(ctx.markets.list({ kind: 'crypto', limit: 8 })) : null,
+            ctx.markets ? soft(ctx.markets.list({ kind: 'commodity' })) : null, ctx.gameMarkets ? soft(ctx.gameMarkets.list('osrs', { limit: 5 })) : null,
+            ctx.gameMarkets ? soft(ctx.gameMarkets.list('hypixel', { limit: 5 })) : null,
+        ]);
         const faq = home.faqItems();
         const data = {
             stats: {
                 companies: (kinds.equity || 0) + (kinds.fund || 0), currencies: kinds.currency || 0, instruments: Object.values(kinds).reduce((a, b) => a + b, 0),
                 filings: docStats.total, filingsDay: docStats.day, figureCompanies: obsStats.companies, briefs: briefStats.total,
+                people: people ? people.people : 0, insiderRows: people ? people.rows : 0, coins: crypto ? crypto.length : 0,
             },
+            v2: { sellers: sellers || [], buyers: buyers || [], signals: signals || [], crypto: crypto || [], metals: metals || [], osrs: osrs || [], hypixel: hypixel || [] },
             // The home shows only a reviewed brief; while none is reviewed it links to the unreviewed one's page.
             marketBrief, marketBriefPending: marketBrief ? null : marketBriefPending,
             briefs, rates, reports: await withInstruments(reportDocs), forms, recent: await withInstruments(recentDocs),
             movers: { instruments: movers.instruments, ...await headlines(movers.instruments, now) }, sync: await sync.state(), faq,
         };
         common.page(req, res, {
-            title: 'SEC filings, company figures, AI briefs', canonical: urls.abs('/'), decision: listing('/'),
-            description: 'SEC filings as they arrive, the figures inside them, euro reference rates, a daily market brief and AI briefs that cite every number, for about 8,000 US companies. Information only.',
+            title: 'The markets and the people moving them', canonical: urls.abs('/'), decision: listing('/'),
+            description: 'Who is selling and buying: CEOs and insiders from SEC filings, their portfolios and sell-off signals, crypto, gold and silver prices, game economies, SEC filings and the figures in them. Information only.',
             // The home page carries the site's ai-summary meta and WebPage JSON-LD (v1.3.0 forwards it).
             summary: SITE_SUMMARY, styles: [showcase.STYLESHEET], bodyClass: 'home', feeds: FEEDS,
+            inlineStyles: [require('../render/people').STYLES, require('../render/markets').STYLES],
             jsonLd: [
                 seo.compact({ '@context': 'https://schema.org', '@type': 'WebSite', url: urls.abs('/'), name: 'OpenVibe.Trade', inLanguage: 'en', potentialAction: { '@type': 'SearchAction', target: `${urls.abs('/resolve')}?q={q}`, 'query-input': 'required name=q' } }),
                 home.faqJsonLd(faq),
