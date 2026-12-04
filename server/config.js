@@ -147,6 +147,11 @@ function load(env = process.env) {
             intervalMs: Math.max(int(env.TRADE_FUNDS_INTERVAL_MS, 30 * 60_000), 60_000),
             perTick: Math.min(Math.max(int(env.TRADE_FUNDS_PER_TICK, 3), 0), 20),
             openfigiKey: String(env.TRADE_OPENFIGI_KEY || ''),
+        // Game economies (domain/games.js; 12-04): every intervalMs each game's market is read once (one call per
+        // endpoint; item names once a day).
+        games: {
+            enabled: env.TRADE_GAMES !== 'off',
+            intervalMs: Math.max(int(env.TRADE_GAMES_INTERVAL_MS, 15 * 60_000), 5 * 60_000),
         },
 
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.

@@ -15,7 +15,7 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, news = null, ai = null, funds = null, log = console }) {
+function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, news = null, ai = null, funds = null, gameMarkets = null, log = console }) {
     let fundsTimer = null;
     let fundsRunning = false;
     /** Funds (domain/funds.js): a few managers' newest 13F reports. */
@@ -23,6 +23,13 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         if (!funds || !config.funds || !config.funds.enabled || fundsRunning) return null;
         fundsRunning = true;
         try { return await funds.tick(config.funds.perTick); } catch (err) { log.error('[Trade] funds tick failed:', err.message); return null; } finally { fundsRunning = false; }
+    let gamesTimer = null;
+    let gamesRunning = false;
+    /** Game economies (domain/games.js): each game's market, once. */
+    async function gamesTick() {
+        if (!gameMarkets || !config.games || !config.games.enabled || gamesRunning) return null;
+        gamesRunning = true;
+        try { return await gameMarkets.tick(); } catch (err) { log.error('[Trade] games tick failed:', err.message); return null; } finally { gamesRunning = false; }
     }
     let newsTimer = null;
     let newsRunning = false;
@@ -141,6 +148,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         marketsTick,
         newsTick,
         fundsTick,
+        gamesTick,
         marketBriefsTick,
         start() {
             if (!config.worker.enabled) return;
@@ -159,6 +167,10 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 fundsTimer = setInterval(() => fundsTick().catch(() => {}), config.funds.intervalMs);
                 fundsTimer.unref();
                 setTimeout(() => fundsTick().catch(() => {}), 90_000).unref();
+            if (gameMarkets && config.games && config.games.enabled) {
+                gamesTimer = setInterval(() => gamesTick().catch(() => {}), config.games.intervalMs);
+                gamesTimer.unref();
+                setTimeout(() => gamesTick().catch(() => {}), 45_000).unref();
             }
             if (news && ai && ai.enabled && config.news && config.news.enabled) {
                 newsTimer = setInterval(() => newsTick().catch(() => {}), config.news.intervalMs);
@@ -181,7 +193,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(newsTimer); clearInterval(fundsTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); },
     };
 }
 
