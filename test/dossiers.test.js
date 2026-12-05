@@ -55,7 +55,7 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.deepStrictEqual(due.map((s) => [s.kind, s.name]), [['congress', 'Sheri Biggs'], ['congress', 'Harriet Hageman'], ['person', 'Anthony E Stark']]);
         const prepared = await D.inputsFor(due.find((s) => s.kind === 'person'));
         assert.deepStrictEqual(prepared.input.person, { name: 'Anthony E Stark', kind: 'insider', role: 'Chief Executive Officer of ACME ROCKETS INC' });
-        assert.match(prepared.input.sources[1].content, /^On 2026-12-02 Anthony E Stark sold on the market 60,000 Common Stock of ACME at \$50 a share \(\$3,000,000\); 40,000 held after\.$/);
+        assert.match(prepared.input.sources[1].content, /^On 2026-12-02 Anthony E Stark sold on the market 60,000 Common Stock of ACME at \$50\.00 a share \(\$3,000,000\); 40,000 held after\.$/);
         const member = await D.inputsFor(due[1]);
         assert.strictEqual(member.input.person.role, 'Member of the House for WY, at large');
         assert.ok(member.input.sources.every((s) => s.source_type === 'trade.congress_report'));

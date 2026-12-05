@@ -20,10 +20,14 @@ const { newId, iso } = require('./helpers');
 const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
 const EVERY_MS = 7 * DAY;
+// Dossiers written before this time are redone at once (12-05: prices per share were rounded to whole dollars).
+const REDO_BEFORE = Date.parse('2026-12-05T03:00:00Z');
 const CODES = { P: 'bought on the market', S: 'sold on the market', A: 'was granted', M: 'exercised options for', F: 'gave up shares for tax on', G: 'gave as a gift', D: 'returned to the company', C: 'converted', X: 'exercised', J: 'other' };
 const KINDS = { P: 'purchase', S: 'sale', SP: 'partial sale', E: 'exchange' };
 const SIGNALS = { big_sale: 'a big sale', stake_sold: 'sold a large share of their stake', first_sale: 'a first sale in years', cluster_selling: 'insiders selling together', own_money_buy: 'a purchase with their own money' };
 const money = (v) => (v == null ? '' : `$${Math.round(Number(v)).toLocaleString('en-US')}`);
+// A price per share keeps its cents (four places under a dollar): "$2" for $2.10 made totals that did not add up.
+const price = (v) => (v == null ? '' : `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Number(v) < 1 ? 4 : 2 })}`);
 const num = (v) => (v == null ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }));
 
 function createDossiers({ store, ai = null, log = console }) {
@@ -37,7 +41,7 @@ function createDossiers({ store, ai = null, log = console }) {
 
     async function due(limit = 4) {
         const d14 = new Date(store.now() - 14 * DAY).toISOString().slice(0, 10);
-        const fresh = store.now() - EVERY_MS;
+        const fresh = Math.max(store.now() - EVERY_MS, REDO_BEFORE);
         const people = await db.prepare(`SELECT p.id AS key, p.name, max(s.on_date) AS latest FROM trade_people p JOIN trade_insider_signals s ON s.person_id = p.id AND s.on_date >= ?
              WHERE p.kind = 'person' AND NOT EXISTS (SELECT 1 FROM trade_dossiers d WHERE d.subject_kind = 'person' AND d.subject_key = p.id AND d.created_at > ?)
              GROUP BY p.id, p.name ORDER BY latest DESC LIMIT ?`).all(d14, fresh, limit);
@@ -70,7 +74,7 @@ function createDossiers({ store, ai = null, log = console }) {
             for (const r of rows) {
                 add({ source_type: 'trade.sec_filing', source_id: `${r.accession}:${r.seq}`, title: `Form ${r.form} filed ${r.filed || ''}: ${r.issuer_symbol || r.issuer_cik} ${r.security || ''}`.trim(),
                     url: `https://www.sec.gov/Archives/edgar/data/${cik}/${String(r.accession).replace(/-/g, '')}/`, published_at: r.filed || undefined,
-                    content: `On ${r.tx_date || 'an unstated date'} ${p.name} ${CODES[r.code] || `made a transaction (code ${r.code})`} ${num(r.shares)} ${r.security || 'shares'} of ${r.issuer_symbol || r.issuer_cik}${r.price ? ` at ${money(r.price)} a share (${money(Number(r.shares) * Number(r.price))})` : ''}${r.shares_after != null ? `; ${num(r.shares_after)} held after` : ''}${r.direct === 'I' ? `, held indirectly${r.nature ? ` (${r.nature})` : ''}` : ''}${r.plan_10b5_1 ? '; under a 10b5-1 trading plan' : ''}.` });
+                    content: `On ${r.tx_date || 'an unstated date'} ${p.name} ${CODES[r.code] || `made a transaction (code ${r.code})`} ${num(r.shares)} ${r.security || 'shares'} of ${r.issuer_symbol || r.issuer_cik}${r.price ? ` at ${price(r.price)} a share (${money(Number(r.shares) * Number(r.price))})` : ''}${r.shares_after != null ? `; ${num(r.shares_after)} held after` : ''}${r.direct === 'I' ? `, held indirectly${r.nature ? ` (${r.nature})` : ''}` : ''}${r.plan_10b5_1 ? '; under a 10b5-1 trading plan' : ''}.` });
             }
             const signals = await db.prepare('SELECT * FROM trade_insider_signals WHERE person_id = ? ORDER BY on_date DESC LIMIT 5').all(p.id);
             for (const s of signals) {
