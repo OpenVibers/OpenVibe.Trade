@@ -187,14 +187,17 @@ Trade shows only what a source stated:
   real-time prices) and Hypixel SkyBlock's bazaar, every 15 minutes, with hourly history for each game's 400 most traded
   items. Pages `/games`, `/games/<game>`, `/games/<game>/<id>-<name>`; API `/api/v1/games…`. Information only: nothing
   here sells game items for money. `TRADE_GAMES=off` stops it.
-- **Congress** (12-04; `domain/congress.js`, `clients/house.js`, migration `0016`): members of the House and the trades
-  they report to the Clerk under the STOCK Act (within 45 days, amounts as ranges). The Clerk's yearly index (this year
-  and the last, `TRADE_CONGRESS_YEARS`) is read every three hours, then up to `TRADE_CONGRESS_PER_TICK` reports each
-  15 minutes, the newest filed first, from their PDFs with poppler's `pdftotext -layout` (the host needs
-  `poppler-utils`; `TRADE_PDFTOTEXT` names another binary). A scanned paper report is recorded as scanned and linked.
-  A trade reported more than 45 days after it was made is marked. Pages `/congress` (`?side=P|S`),
+- **Congress** (12-04; `domain/congress.js`, `clients/house.js`, `clients/senate.js`, migration `0016`): members of the
+  House and senators and the trades they report under the STOCK Act (within 45 days, amounts as ranges). The Clerk's
+  yearly index and the Senate's eFD list (this year and the last, `TRADE_CONGRESS_YEARS`) are read every three hours,
+  then up to `TRADE_CONGRESS_PER_TICK` reports each 15 minutes, the newest filed first: the House's from their PDFs with
+  poppler's `pdftotext -layout` (the host needs `poppler-utils`; `TRADE_PDFTOTEXT` names another binary), the Senate's
+  from eFD's HTML tables (Trade agrees to eFD's terms of use first: the reports are published for the public, free). eFD
+  names no state, so while a senator has none Trade searches each state once a day. A scanned paper report is recorded
+  as scanned and linked. A trade reported more than 45 days after it was made is marked. `TRADE_CONGRESS_SENATE=off`
+  leaves the Senate out. Pages `/congress` (`?side=P|S`, `?chamber=house|senate`),
   `/congress/<id>-<name>` (and `.json`), "Congress trades in it" on company pages, a Congress tab on the front page;
-  API `/api/v1/congress/trades?symbol=&member=&side=&sort=traded|filed`, `/api/v1/congress/members`,
+  API `/api/v1/congress/trades?symbol=&member=&side=&chamber=&sort=traded|filed`, `/api/v1/congress/members`,
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. `TRADE_CONGRESS=off` stops it.
 

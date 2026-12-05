@@ -156,11 +156,12 @@ function load(env = process.env) {
             intervalMs: Math.max(int(env.TRADE_GAMES_INTERVAL_MS, 15 * 60_000), 5 * 60_000),
         },
 
-        // Congress (domain/congress.js; 12-04): the House Clerk's disclosure indexes for this year and the last (every
-        // three hours), then every intervalMs up to perTick periodic transaction reports read, the newest first, with
-        // poppler's pdftotext.
+        // Congress (domain/congress.js; 12-04): the House Clerk's disclosure indexes and the Senate's eFD list for this
+        // year and the last (every three hours), then every intervalMs up to perTick periodic transaction reports read,
+        // the newest first (the House's PDFs with poppler's pdftotext, the Senate's HTML tables).
         congress: {
             enabled: env.TRADE_CONGRESS !== 'off',
+            senate: env.TRADE_CONGRESS_SENATE !== 'off',
             intervalMs: Math.max(int(env.TRADE_CONGRESS_INTERVAL_MS, 15 * 60_000), 60_000),
             perTick: Math.min(Math.max(int(env.TRADE_CONGRESS_PER_TICK, 8), 0), 40),
             years: Math.min(Math.max(int(env.TRADE_CONGRESS_YEARS, 2), 1), 5),

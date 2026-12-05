@@ -123,7 +123,8 @@ async function createApp(opts = {}) {
     ctx.gameMarkets = require('./domain/games').createGamesDomain({ store, games: ctx.gameClients, log });
     // Congress (12-04): members of the House and their trades from the STOCK Act reports they file with the Clerk.
     ctx.house = opts.house || require('./clients/house').createHouse({ config, fetchImpl });
-    ctx.congress = require('./domain/congress').createCongress({ store, house: ctx.house, log, years: config.congress ? config.congress.years : 2 });
+    ctx.senate = opts.senate !== undefined ? opts.senate : (config.congress && config.congress.senate === false ? null : require('./clients/senate').createSenate({ config, fetchImpl }));
+    ctx.congress = require('./domain/congress').createCongress({ store, house: ctx.house, senate: ctx.senate, log, years: config.congress ? config.congress.years : 2 });
     ctx.briefs = require('./domain/briefs').createBriefs({ store, config, ctx, ai: ctx.ai, log });
     // The market-wide brief (domain/market-briefs.js), through the same OpenVibe.AI seam.
     ctx.marketBriefs = require('./domain/market-briefs').createMarketBriefs({ store, config, ctx, ai: ctx.ai, log });
