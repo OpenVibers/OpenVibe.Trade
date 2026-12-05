@@ -52,7 +52,7 @@ const quiet = { log() {}, warn() {}, error() {} };
             return { 20037952: fx('ptr-stocks.txt'), 20036879: fx('ptr-ranges.txt'), 8220001: '' }[id];
         },
     };
-    const t = await boot({ log: quiet, house });
+    const t = await boot({ log: quiet, house, senate: null });   // the Senate: congress-senate.test.js
     t.clock.advance(Date.parse('2026-12-10T12:00:00Z') - t.T0);
     const congress = t.ctx.congress;
     await t.instrument({ symbol: 'PEP', name: 'PepsiCo, Inc.', cik: '77476' });

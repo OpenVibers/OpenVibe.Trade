@@ -1,8 +1,8 @@
 'use strict';
 /**
- * Congress pages (12-04; domain/congress.js): the House's trades from its members' periodic transaction reports, the
- * most traded companies, the most active members, one member's trades by company, and a company page's section. Every
- * amount is the range the member reported; every row links its report.
+ * Congress pages (12-04; domain/congress.js): the House's and the Senate's trades from their members' periodic
+ * transaction reports, the most traded companies, the most active members, one member's trades by company, and a
+ * company page's section. Every amount is the range the member reported; every row links its report.
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { usd } = require('./people');
@@ -10,13 +10,17 @@ const { usd } = require('./people');
 const memberHref = (m) => `/congress/${Number(m.id)}-${m.slug || 'member'}`;
 const seat = (m) => {
     const s = String(m.state_dst || '');
+    if (m.chamber === 'senate') return s ? `Senate, ${s}` : 'Senate';
     if (!/^[A-Z]{2}\d{2}$/.test(s)) return s;
     return s.slice(2) === '00' ? `${s.slice(0, 2)}, at large` : `${s.slice(0, 2)}-${s.slice(2)}`;
 };
 const range = (low, high) => (low == null ? '–' : high == null ? `over ${usd(low - 1)}` : `${usd(low)}–${usd(high)}`);
 const LATE_DAYS = 45;
 const TONE = { P: 'is-buy', S: 'is-sell', SP: 'is-sell' };
-const DISCLAIMER = 'From the periodic transaction reports members file with the House Clerk under the STOCK Act: due within 45 days of a trade, each amount as a range. Information only; not investment advice.';
+const DISCLAIMER = 'From the periodic transaction reports members file under the STOCK Act, with the House Clerk or the Secretary of the Senate: due within 45 days of a trade, each amount as a range. Information only; not investment advice.';
+const CHAMBER_WORDS = { house: 'House', senate: 'Senate' };
+const where = (m) => (m.chamber === 'senate' ? (m.state_dst ? `Senator for ${m.state_dst}` : 'Senator') : `Member of the House for ${seat(m)}`);
+const source = (m) => (m.chamber === 'senate' ? 'the Senate\'s eFD' : 'the Clerk');
 const company = (t) => (t.symbol ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a> <small>${t.asset}</small>` : html`${t.asset}${t.asset_type_label ? html` <small>${t.asset_type_label}</small>` : ''}`);
 const filedWords = (t) => (t.days_to_file == null ? t.filed : t.days_to_file > LATE_DAYS ? html`${t.filed} <small class="cg-late">${t.days_to_file} days after</small>` : html`${t.filed}`);
 
@@ -29,19 +33,26 @@ ${who ? html`<td data-label="Member"><a href="${memberHref(t.member)}">${t.membe
 <td data-label="Reported"><a href="${t.report_url}" rel="noopener nofollow">${filedWords(t)}</a></td></tr>`)}</tbody></table></div>`;
 }
 
-function congressPage({ trades, popular, members, stats, side = '', page = 1, more = false }) {
-    const chip = (v, label) => html`<a class="cg-chip" href="/congress${v ? `?side=${v}` : ''}" aria-current="${side === v ? 'page' : 'false'}">${label}</a>`;
+/** /congress's address for a side and a chamber (and a page). */
+function listHref({ side = '', chamber = '', page = 1 } = {}) {
+    const q = [side && `side=${side}`, chamber && `chamber=${chamber}`, page > 1 && `page=${page}`].filter(Boolean);
+    return `/congress${q.length ? `?${q.join('&')}` : ''}`;
+}
+
+function congressPage({ trades, popular, members, stats, side = '', chamber = '', page = 1, more = false }) {
+    const chip = (v, label) => html`<a class="cg-chip" href="${listHref({ side: v, chamber })}" aria-current="${side === v ? 'page' : 'false'}">${label}</a>`;
+    const room = (v, label) => html`<a class="cg-chip" href="${listHref({ side, chamber: v })}" aria-current="${chamber === v ? 'page' : 'false'}">${label}</a>`;
     const s = stats || {};
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Congress' }]))}
 <h1>Congress's stock trades</h1>
-<p class="lede">What members of the House bought and sold. ${DISCLAIMER}</p>
+<p class="lede">What members of the House and senators bought and sold. ${DISCLAIMER}</p>
 ${s.trades ? html`<p class="pp-total"><strong>${Number(s.trades).toLocaleString('en-US')}</strong> <span>trades by ${s.members} members, from ${Number(s.read).toLocaleString('en-US')} reports${s.last_filed ? `; the newest filed ${s.last_filed}` : ''}${s.due ? ` (${s.due} more being read)` : ''}.</span></p>` : ''}
 ${page === 1 && popular.length ? html`<section aria-labelledby="cg-pop"><h2 id="cg-pop">Most traded in the last 30 days</h2><ol class="pp-movers">${popular.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset} · ${x.members} member${x.members === 1 ? '' : 's'} · ${x.purchases} purchase${x.purchases === 1 ? '' : 's'}, ${x.sales} sale${x.sales === 1 ? '' : 's'}</small></li>`)}</ol></section>` : ''}
 ${page === 1 && members.length ? html`<section aria-labelledby="cg-mem"><h2 id="cg-mem">The most active members, 90 days</h2><ol class="pp-movers">${members.map((x) => html`<li><a href="${memberHref(x.member)}">${x.member.name}</a> <small>${seat(x.member)} · ${x.trades} trades: ${x.purchases} purchases, ${x.sales} sales · ${range(x.amount_low, x.amount_high)} in all</small></li>`)}</ol></section>` : ''}
-<section aria-labelledby="cg-new"><h2 id="cg-new">${side === 'P' ? 'Purchases' : side === 'S' ? 'Sales' : 'Every trade'}, the newest reported first</h2>
-<nav class="cg-chips" aria-label="Show">${chip('', 'All')}${chip('P', 'Purchases')}${chip('S', 'Sales')}</nav>
+<section aria-labelledby="cg-new"><h2 id="cg-new">${side === 'P' ? 'Purchases' : side === 'S' ? 'Sales' : 'Every trade'}${chamber ? ` in the ${CHAMBER_WORDS[chamber]}` : ''}, the newest reported first</h2>
+<nav class="cg-chips" aria-label="Show">${chip('', 'All')}${chip('P', 'Purchases')}${chip('S', 'Sales')}<span class="cg-gap" aria-hidden="true"></span>${room('', 'Both chambers')}${room('house', 'House')}${room('senate', 'Senate')}</nav>
 ${tradesTable(trades)}
-<p>${page > 1 ? html`<a href="/congress?${side ? `side=${side}&` : ''}page=${page - 1}">Newer</a> · ` : ''}${more ? html`<a href="/congress?${side ? `side=${side}&` : ''}page=${page + 1}">Older</a> · ` : ''}As JSON: <a href="/api/v1/congress/trades">/api/v1/congress/trades</a></p></section>`;
+<p>${page > 1 ? html`<a href="${listHref({ side, chamber, page: page - 1 })}">Newer</a> · ` : ''}${more ? html`<a href="${listHref({ side, chamber, page: page + 1 })}">Older</a> · ` : ''}As JSON: <a href="/api/v1/congress/trades${chamber ? `?chamber=${chamber}` : ''}">/api/v1/congress/trades</a></p></section>`;
 }
 
 function memberPage({ d }) {
@@ -51,13 +62,13 @@ function memberPage({ d }) {
     const late = d.trades.filter((t) => t.days_to_file != null && t.days_to_file > LATE_DAYS).length;
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Congress', url: '/congress' }, { name: m.name }]))}
 <h1>${m.name}</h1>
-<p class="lede">Member of the House for ${seat(m)}. ${DISCLAIMER}</p>
+<p class="lede">${where(m)}. ${DISCLAIMER}</p>
 <p class="pp-total"><strong>${d.trades.length}</strong> <span>trades reported: ${p} purchases, ${s} sales${late ? `; ${late} reported more than ${LATE_DAYS} days after the trade` : ''}.</span></p>
 ${d.by_ticker.length ? html`<section aria-labelledby="cg-by"><h2 id="cg-by">By company</h2><div class="pp-scroll" role="region" tabindex="0" aria-label="By company"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Trades</th><th scope="col" class="num">Bought</th><th scope="col" class="num">Sold</th><th scope="col">Last</th></tr></thead>
 <tbody>${d.by_ticker.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset}</small></td><td class="num" data-label="Trades">${x.trades}</td>
 <td class="num" data-label="Bought">${x.purchases ? range(x.purchased.low, x.purchased.high) : '–'}</td><td class="num" data-label="Sold">${x.sales ? range(x.sold.low, x.sold.high) : '–'}</td><td data-label="Last">${x.last || '–'}</td></tr>`)}</tbody></table></div></section>` : ''}
 <section aria-labelledby="cg-all"><h2 id="cg-all">Every trade</h2>${tradesTable(d.trades, { who: false })}</section>
-${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Reports</h2><ul class="pp-holdings">${d.filings.map((f) => html`<li><a href="${f.url}" rel="noopener nofollow">Filed ${f.filed}</a> <small>${f.status === 'read' ? `${f.rows} row${f.rows === 1 ? '' : 's'}` : f.status === 'scanned' ? 'a scanned paper report: read it at the Clerk' : f.status === 'due' ? 'not read yet' : 'could not be read'}</small></li>`)}</ul></section>` : ''}
+${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Reports</h2><ul class="pp-holdings">${d.filings.map((f) => html`<li><a href="${f.url}" rel="noopener nofollow">Filed ${f.filed}</a> <small>${f.status === 'read' ? `${f.rows} row${f.rows === 1 ? '' : 's'}` : f.status === 'scanned' ? `a scanned paper report: read it at ${source(m)}` : f.status === 'due' ? 'not read yet' : 'could not be read'}</small></li>`)}</ul></section>` : ''}
 <p><a href="${memberHref(m)}.json">This page as JSON</a></p>`;
 }
 
@@ -70,7 +81,7 @@ function companySection(trades) {
 
 const STYLES = `
 .cg-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.25rem 0 .75rem}.cg-chip{display:inline-flex;align-items:center;min-height:2.25rem;padding:0 .9rem;border-radius:999px;border:1px solid var(--line,rgba(127,127,127,.3));text-decoration:none;color:inherit}
-.cg-chip[aria-current="page"]{background:var(--accent,#2563eb);border-color:transparent;color:var(--on-accent,#fff)}.cg-late{color:#d29922}
+.cg-chip[aria-current="page"]{background:var(--accent,#2563eb);border-color:transparent;color:var(--on-accent,#fff)}.cg-late{color:#d29922}.cg-gap{flex:0 0 .6rem}
 `;
 
-module.exports = { congressPage, memberPage, companySection, memberHref, seat, range, STYLES };
+module.exports = { congressPage, memberPage, companySection, memberHref, listHref, seat, range, STYLES };
