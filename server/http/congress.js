@@ -46,13 +46,14 @@ function createCongressPages(ctx) {
         const d = await congress.member(key);
         if (!d) return json ? res.status(404).json({ type: 'about:blank', title: 'Not found', status: 404, detail: 'No such member here' }) : common.notFound(req, res, 'No member by that number has reported a trade here.');
         const canonical = views.memberHref(d.member);
+        const news = ctx.news ? await ctx.news.forMember(d.member.id, 8).catch(() => []) : [];
         res.set('Cache-Control', 'public, max-age=300');
-        if (json) return res.json(d);
+        if (json) return res.json({ ...d, news });
         if (key !== canonical.slice('/congress/'.length)) return res.redirect(301, canonical);
         common.page(req, res, {
             title: `${d.member.name}: stock trades`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
             description: `${d.member.name} (${views.seat(d.member)}): every stock trade reported under the STOCK Act, by company, with each range and report.`,
-            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news }),
         });
     });
     return router;

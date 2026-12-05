@@ -220,7 +220,8 @@ Trade shows only what a source stated:
   `/congress/<id>-<name>` (and `.json`), "Congress trades in it" on company pages, a Congress tab on the front page;
   API `/api/v1/congress/trades?symbol=&member=&side=&chamber=&sort=traded|filed`, `/api/v1/congress/members`,
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
-  `congress_member`. `TRADE_CONGRESS=off` stops it.
+  `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
+  shown on their page. `TRADE_CONGRESS=off` stops it.
 
 ### Routes (server-rendered, useful without JavaScript)
 
