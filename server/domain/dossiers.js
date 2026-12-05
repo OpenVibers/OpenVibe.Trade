@@ -78,6 +78,20 @@ function changesToItself(text) {
     }
     return false;
 }
+/**
+ * A fact that says again what an earlier one said: the same numbers from the same sources on the same day; the same
+ * trade told by another source (its two largest numbers, or its one large number, within three days: a Form 4 and the
+ * news story about it); or Trade's own signal restating a filing fact of that day.
+ */
+const DAY_MS = 86_400_000;
+function repeats(f, g) {
+    const shared = [...f.nums].filter((v) => g.nums.has(v));
+    if (f.date === g.date && g.sources.some((n) => f.cites.includes(n)) && f.nums.size && shared.length >= Math.min(2, f.nums.size)) return true;
+    const near = f.date && g.date && Math.abs(Date.parse(f.date) - Date.parse(g.date)) <= 3 * DAY_MS;
+    if (near && f.nums.size && (shared.length >= 2 || (f.nums.size === 1 && shared.length === 1 && shared[0] >= 1000))) return true;
+    if (f.date && f.date === g.date && f.kinds.length && f.kinds.every((k) => k === 'trade.signal') && g.kinds.includes('trade.sec_filing')) return true;
+    return false;
+}
 const surnameOf = (name) => String(name || '').replace(/,?\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i, '').trim().split(/\s+/).pop() || 'They';
 
 function createDossiers({ store, ai = null, log = console }) {
@@ -178,13 +192,14 @@ function createDossiers({ store, ai = null, log = console }) {
             if (changesToItself(text)) { gaps.push(`Left out (a change to the same number): ${text.slice(0, 200)}`); continue; }
             const nums = new Set(amounts(text).filter((v) => v > 10));
             const date = f.date ? String(f.date).slice(0, 40) : null;
-            if (facts.some((g) => g.date === date && g.sources.some((n) => cites.includes(n)) && [...nums].filter((v) => g.nums.has(v)).length >= Math.min(2, nums.size) && nums.size)) {
+            const kinds = cites.map((n) => prepared.input.sources[n].source_type);
+            if (facts.some((g) => repeats({ date, nums, cites, kinds }, g))) {
                 gaps.push(`Left out (repeats an earlier fact): ${text.slice(0, 200)}`);
                 continue;
             }
-            facts.push({ text, date, sources: cites, nums });
+            facts.push({ text, date, sources: cites, nums, kinds });
         }
-        for (const f of facts) delete f.nums;
+        for (const f of facts) { delete f.nums; delete f.kinds; }
         // The summary keeps the sentences whose amounts some source states.
         const summary = String(out.summary || '').trim().slice(0, 1500).split(/(?<=[.!?])\s+(?=[A-Z])/)
             .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything) && !changesToItself(s)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })

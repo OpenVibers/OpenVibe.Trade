@@ -56,6 +56,8 @@ const filing = (acc, owner, issuer, rows, { title = 'CEO', filed = rows[0].date,
             if (/getcurrent/.test(url)) return new Response(fs.readFileSync(path.join(__dirname, 'fixtures', 'sec', 'feed-form4.xml'), 'utf8'));
             if (/form\.20261203\.idx$/.test(url)) return new Response(fs.readFileSync(path.join(__dirname, 'fixtures', 'sec', 'form.20261203.idx'), 'utf8'));
             if (/form\.20261206\.idx$/.test(url)) return new Response('', { status: 404 });
+            if (/form\.20261126\.idx$/.test(url)) return new Response('<Error><Code>AccessDenied</Code></Error>', { status: 403 });
+            if (/form\.20261127\.idx$/.test(url)) return new Response('Your Request Originates from an Undeclared Automated Tool', { status: 403 });
             return new Response(fixture(0));
         };
         const e = createEdgar({ config: { sec: { userAgent: 'test agent' }, insiders: { minIntervalMs: 110 } }, fetchImpl: fake });
@@ -66,6 +68,8 @@ const filing = (acc, owner, issuer, rows, { title = 'CEO', filed = rows[0].date,
         assert.ok(day.length > 10 && day.every((x) => /^(3|4|5)(\/A)?$/.test(x.form)), 'only Forms 3, 4 and 5');
         assert.deepStrictEqual(day.find((x) => x.accession === '0001889614-26-000007'), { accession: '0001889614-26-000007', cik: '1889614', form: '4' });
         assert.strictEqual(await e.daily('2026-12-06'), null, 'a day without an index (a weekend)');
+        assert.strictEqual(await e.daily('2026-11-26'), null, 'SEC answers 403 for a holiday with no index: a missing day, so the backfill moves on');
+        await assert.rejects(e.daily('2026-11-27'), /SEC answered 403/, 'the fair-access block stays an error');
         assert.match(await e.submission('1206686', '0001628280-26-077419'), /ownershipDocument/);
         assert.throws(() => e.submission('x', '1'), /not a filing/);
         assert.ok(asked.every(([, ua]) => ua === 'test agent'), 'every request names the requester, as SEC asks');

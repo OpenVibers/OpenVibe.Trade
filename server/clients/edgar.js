@@ -27,7 +27,13 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
     }
     const get = (url, { max = MAX_TEXT, okMissing = false } = {}) => spaced(async () => {
         const res = await fetchImpl(url, { headers: { 'User-Agent': config.sec.userAgent, Accept: '*/*' }, signal: AbortSignal.timeout(30_000), redirect: 'error' });
+        // SEC answers 403, not 404, for an index that does not exist (a holiday): a missing day, unless the body says it
+        // is the fair-access block (undeclared tool, rate threshold), which stays an error.
         if (okMissing && res.status === 404) return null;
+        if (okMissing && res.status === 403) {
+            const body = await res.text().catch(() => '');
+            if (!/undeclared automated tool|request rate threshold|exceeded/i.test(body)) return null;
+        }
         if (!res.ok) throw new Error(`SEC answered ${res.status}`);
         const text = await res.text();
         if (text.length > max) throw new Error('SEC answered more than expected');

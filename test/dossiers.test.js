@@ -85,6 +85,8 @@ const filing = (acc, owner, issuer, rows) => ({
                 { text: 'He sold 200,000 shares at $30 a share.', date: '2026-08-27', citations: [1] },
                 { text: 'On December 2, 2026 his stake stood at about 40,000 shares, worth some $2 million.', date: '2026-12-02', citations: [1] },
                 { text: 'His holding went from 40,000 shares to 40,000 shares.', date: '2026-12-02', citations: [1] },
+                { text: 'A report a day later said he sold 60,000 shares for $3,000,000.', date: '2026-12-03', citations: [1] },
+                { text: 'Trade flagged it as a big sale.', date: '2026-12-02', citations: [2] },
             ],
             citations: [], gaps: [],
         });
@@ -98,6 +100,8 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): Stark sold 200,000 shares at \$30/.test(g)));
         assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): .*\$2 million/.test(g)), 'a stake worth "$2 million" no source states');
         assert.ok(d.gaps.some((g) => /^Left out \(a change to the same number\): Stark's holding went from 40,000 shares to 40,000/.test(g)));
+        assert.ok(d.gaps.some((g) => /^Left out \(repeats an earlier fact\): A report a day later/.test(g)), 'the same trade told again a day later');
+        assert.ok(d.gaps.some((g) => /^Left out \(repeats an earlier fact\): Trade flagged it/.test(g)), "Trade's signal restating the filing fact");
     });
 
     await check('advice is refused; the daily cap holds', async () => {
