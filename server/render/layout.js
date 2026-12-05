@@ -41,13 +41,17 @@ const asset = (rel) => `/${rel}?v=${assetVersion(rel)}`;
 let RELEASE = 'dev';
 function setRelease(id) { if (id) RELEASE = String(id); }
 
+// The markets and the people first (12-05: stocks, Congress, funds and paper portfolios joined them).
 const NAV_LINKS = [
-    { label: 'Companies', href: '/instruments' },
     { label: 'Markets', href: '/markets' },
     { label: 'People', href: '/people' },
+    { label: 'Congress', href: '/congress' },
+    { label: 'Funds', href: '/funds' },
+    { label: 'Portfolios', href: '/portfolios' },
+    { label: 'Companies', href: '/instruments' },
     { label: 'Filings', href: '/filings' },
-    { label: 'Sources', href: '/sources' },
     { label: 'Watchlists', href: '/watchlists' },
+    { label: 'Sources', href: '/sources' },
 ];
 
 /**
@@ -79,10 +83,10 @@ function renderPage(o) {
     };
     // This site's own account links live in the shared navbar's account menu (the page's account
     // bar below is only for visitors without JavaScript).
-    if (signedIn) nav.menu = { before: [...(viewer.editor ? [{ label: 'Editor', href: '/editor', icon: 'pencil' }] : []), { label: 'Your watchlists', href: '/watchlists', icon: 'list' }] };
+    if (signedIn) nav.menu = { before: [...(viewer.editor ? [{ label: 'Editor', href: '/editor', icon: 'pencil' }] : []), { label: 'Your watchlists', href: '/watchlists', icon: 'list' }, { label: 'Your paper portfolios', href: '/portfolios', icon: 'chart-line' }] };
     const footer = { service: 'trade', variant: 'auto', path: o.path, mount: '#ov-footer', brandName: SITE_NAME, updates: '/updates' };   // full on the front page only (Shared 4.19)
     const account = signedIn
-        ? `${viewer.editor ? '<a href="/editor">Editor</a> · ' : ''}<a href="/watchlists">Your watchlists</a> · <a href="/auth/logout?next=${loginNext}">Sign out</a>`
+        ? `${viewer.editor ? '<a href="/editor">Editor</a> · ' : ''}<a href="/watchlists">Your watchlists</a> · <a href="/portfolios">Your paper portfolios</a> · <a href="/auth/logout?next=${loginNext}">Sign out</a>`
         : `<a href="/auth/login?next=${loginNext}">Sign in with OpenVibe</a>`;
     return layout.renderDocument({
         site: 'trade',
