@@ -4,6 +4,7 @@
  *   GET /congress (?side=P|S, ?chamber=house|senate, ?page=), /congress/:id-:slug(.json)   the trades; one member's
  *   GET /api/v1/congress/trades (?side, ?chamber, ?symbol, ?member, ?sort=traded|filed, ?limit, ?offset)
  *   GET /api/v1/congress/members (?days, ?chamber), /api/v1/congress/members/:id, /api/v1/congress/popular (?days)
+ *   GET /api/v1/congress/late (?days)   members who reported trades more than 45 days after making them
  * Information only (ADR-025).
  */
 const express = require('express');
@@ -28,6 +29,7 @@ function createCongressPages(ctx) {
             congress.recent({ side, chamber, sort: 'filed', limit: PER_PAGE + 1, offset: (page - 1) * PER_PAGE }),
             page === 1 ? congress.popular({ days: 30, limit: 15 }) : [], page === 1 ? congress.members({ days: 90, limit: 15, chamber }) : [], congress.stats(),
         ]);
+        const late = page === 1 && !side ? (await congress.late({ days: 365, limit: 10 })).filter((x) => !chamber || x.member.chamber === chamber) : [];
         res.set('Cache-Control', 'public, max-age=300');
         const path = views.listHref({ side, chamber });
         const who = chamber === 'senate' ? 'the Senate' : chamber === 'house' ? 'the House' : 'Congress';
@@ -35,7 +37,7 @@ function createCongressPages(ctx) {
             title: side === 'P' ? `What ${who} is buying` : side === 'S' ? `What ${who} is selling` : chamber === 'senate' ? 'Senators\' stock trades' : chamber === 'house' ? 'The House\'s stock trades' : 'Congress\'s stock trades',
             canonical: urls.abs(views.listHref({ side, chamber, page })), decision: listing(path),
             description: 'What members of the House and senators bought and sold, from their STOCK Act reports: every trade with its range, the most traded companies and the most active members.',
-            inlineStyles: [people.STYLES, views.STYLES], body: views.congressPage({ trades: trades.slice(0, PER_PAGE), more: trades.length > PER_PAGE, popular, members, stats, side, chamber, page }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.congressPage({ trades: trades.slice(0, PER_PAGE), more: trades.length > PER_PAGE, popular, members, stats, late, side, chamber, page }),
         });
     });
     define(router, 'get', '/congress/:ref', 'showCongressMember', async (req, res) => {
@@ -82,6 +84,10 @@ function createCongressApi(ctx) {
         if (!/^\d{1,12}$/.test(String(req.params.id))) return problem(res, 400, 'a member is its id');
         const d = await congress.member(req.params.id);
         return d ? res.json(d) : problem(res, 404, 'No such member here');
+    });
+    define(router, 'get', '/congress/late', 'listCongressLate', async (req, res) => {
+        res.set('Cache-Control', 'public, max-age=300');
+        res.json({ days: days(req.query.days, 365), limit_days: 45, data: await congress.late({ days: days(req.query.days, 365), limit: 100 }) });
     });
     define(router, 'get', '/congress/popular', 'listCongressPopular', async (req, res) => {
         res.set('Cache-Control', 'public, max-age=300');
