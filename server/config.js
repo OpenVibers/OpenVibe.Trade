@@ -13,6 +13,13 @@ const trim = (s) => String(s || '').replace(/\/+$/, '');
 const int = (v, def) => (Number.isFinite(parseInt(v, 10)) ? parseInt(v, 10) : def);
 const list = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
 
+
+/** A secret kept in a file (TRADE_STOCKS_KEY_FILE): its first line, or '' when there is no such file. */
+function readKeyFile(file) {
+    if (!file) return '';
+    try { return require('fs').readFileSync(String(file), 'utf8').split(/\r?\n/)[0]; } catch { return ''; }
+}
+
 function load(env = process.env) {
     const nodeEnv = env.NODE_ENV || 'development';
     const isProduction = nodeEnv === 'production';
@@ -130,6 +137,19 @@ function load(env = process.env) {
             top: Math.min(Math.max(int(env.TRADE_MARKETS_TOP, 100), 10), 250),
             minIntervalMs: Math.max(int(env.TRADE_MARKETS_MIN_INTERVAL_MS, 6000), 1000),
             coingeckoKey: String(env.TRADE_COINGECKO_KEY || ''),
+        },
+
+        // Stock prices (domain/stocks.js, clients/stocks.js; 12-04): every intervalMs up to perTick trading days read
+        // from the provider (Massive: every US stock's day in one call; its free plan answers at end of day, five calls a
+        // minute), the newest finished day first, then back backfillDays. Off without a key: TRADE_STOCKS_KEY, or
+        // TRADE_STOCKS_KEY_FILE naming a file that holds it.
+        stocks: {
+            enabled: env.TRADE_STOCKS !== 'off',
+            provider: String(env.TRADE_STOCKS_PROVIDER || 'massive'),
+            key: String(env.TRADE_STOCKS_KEY || readKeyFile(env.TRADE_STOCKS_KEY_FILE) || '').trim(),
+            intervalMs: Math.max(int(env.TRADE_STOCKS_INTERVAL_MS, 15 * 60_000), 60_000),
+            perTick: Math.min(Math.max(int(env.TRADE_STOCKS_PER_TICK, 3), 1), 5),
+            backfillDays: Math.min(Math.max(int(env.TRADE_STOCKS_BACKFILL_DAYS, 365), 7), 730),
         },
 
         // News (domain/news.js; 12-04): every intervalMs up to perTick people and companies with fresh signals are

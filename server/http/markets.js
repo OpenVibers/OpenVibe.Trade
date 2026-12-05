@@ -3,7 +3,8 @@
  * Markets (12-04; domain/markets.js, render/markets.js):
  *   GET /markets                    gold and silver, the top coins, the insiders selling most
  *   GET /crypto                     every coin read, by market cap
- *   GET /api/v1/quotes?kind=        the latest quotes of a kind (crypto, commodity, equity)
+ *   GET /stocks                     US stocks at their last close: the most traded, up and down the most
+ *   GET /api/v1/quotes?kind=&sort=  the latest quotes of a kind (crypto, commodity, equity); sort=gainers|losers
  *   GET /api/v1/quotes/:symbol      one quote
  *   GET /api/v1/history/:symbol?range=1d|7d|30d|1y|all   its price points
  * Information only (ADR-025).
@@ -21,12 +22,23 @@ function createMarketsPages(ctx) {
     const router = express.Router();
     const listing = (path) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: 200 }, { policy: { minWords: 0 } });
     define(router, 'get', '/markets', 'showMarkets', async (req, res) => {
-        const [crypto, metals, movers, stats] = await Promise.all([markets.list({ kind: 'crypto', limit: 100 }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats()]);
+        const [crypto, metals, movers, stats, equities, stocks] = await Promise.all([markets.list({ kind: 'crypto', limit: 100 }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats(),
+            markets.list({ kind: 'equity', limit: 10 }), ctx.stocks ? ctx.stocks.stats() : null]);
         res.set('Cache-Control', 'public, max-age=60');
         common.page(req, res, {
-            title: 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision: listing('/markets'),
-            description: 'Crypto by market cap, gold and silver, priced every few minutes with their source and time, and the insiders selling the most.',
-            inlineStyles: [people.STYLES, views.STYLES], body: views.marketsPage({ crypto, metals, movers, stats }),
+            title: equities.length ? 'Markets: stocks, crypto, gold, silver' : 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision: listing('/markets'),
+            description: 'Stocks at their last close, crypto by market cap, gold and silver, each with its source and time, and the insiders selling the most.',
+            inlineStyles: [people.STYLES, views.STYLES], body: views.marketsPage({ crypto, metals, movers, stats, equities, stocks }),
+        });
+    });
+    define(router, 'get', '/stocks', 'showStocks', async (req, res) => {
+        const [list, gainers, losers, stocks] = await Promise.all([markets.list({ kind: 'equity', limit: 100 }), markets.list({ kind: 'equity', sort: 'gainers', limit: 15 }),
+            markets.list({ kind: 'equity', sort: 'losers', limit: 15 }), ctx.stocks ? ctx.stocks.stats() : null]);
+        res.set('Cache-Control', 'public, max-age=300');
+        common.page(req, res, {
+            title: 'Stocks: the most traded, up and down the most', canonical: urls.abs('/stocks'), decision: listing('/stocks'),
+            description: 'US stocks at their last close: the most traded by dollars, the biggest gainers and losers of the day, and 7-day changes.',
+            inlineStyles: [people.STYLES, views.STYLES], body: views.stocksPage({ list, gainers, losers, stocks }),
         });
     });
     define(router, 'get', '/crypto', 'showCrypto', async (req, res) => {
@@ -48,7 +60,8 @@ function createMarketsApi(ctx) {
     define(router, 'get', '/quotes', 'listQuotes', async (req, res) => {
         const kind = KINDS.includes(req.query.kind) ? req.query.kind : 'crypto';
         res.set('Cache-Control', 'public, max-age=60');
-        res.json({ kind, data: await markets.list({ kind, limit: Math.min(250, Number(req.query.limit) || 100) }) });
+        const sort = req.query.sort === 'gainers' || req.query.sort === 'losers' ? req.query.sort : '';
+        res.json({ kind, ...(sort ? { sort } : {}), data: await markets.list({ kind, sort, limit: Math.min(250, Number(req.query.limit) || 100) }) });
     });
     define(router, 'get', '/quotes/:symbol', 'showQuote', async (req, res) => {
         const i = await instruments.bySymbol(req.params.symbol);

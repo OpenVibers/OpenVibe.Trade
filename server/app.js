@@ -112,6 +112,9 @@ async function createApp(opts = {}) {
     ctx.coingecko = opts.coingecko || require('./clients/coingecko').createCoinGecko({ config, fetchImpl });
     ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
     ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
+    // Stock prices (domain/stocks.js): off without a provider key.
+    ctx.stockSource = opts.stocks !== undefined ? opts.stocks : (config.stocks && config.stocks.enabled ? require('./clients/stocks').createStocks({ config, fetchImpl }) : null);
+    ctx.stocks = require('./domain/stocks').createStocks({ store, stocks: ctx.stockSource, log, backfillDays: config.stocks ? config.stocks.backfillDays : 365 });
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
     // News (12-04): what Exchange's search finds about the people and companies with fresh signals.
     ctx.news = require('./domain/news').createNews({ store, ai: ctx.ai, log });
@@ -142,7 +145,7 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, news: ctx.news, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts

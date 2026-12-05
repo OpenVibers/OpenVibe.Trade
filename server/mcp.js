@@ -31,7 +31,7 @@ const TOOLS = [
     tool('signals', 'Signals', `Signals read from insider filings, newest first: ${SIGNAL_KINDS.join(', ')}.`, { kind: { type: 'string', enum: SIGNAL_KINDS }, before: DAY, limit: LIMIT(200, 50) }),
     tool('movers', 'Who sold or bought most', 'The insiders who sold (or bought) the most on the market in the last N days, by value.', { side: { type: 'string', enum: ['sales', 'buys'] }, days: { type: 'integer', minimum: 1, maximum: 365 }, limit: LIMIT(100, 20) }),
     tool('company_insiders', 'A company\'s insiders', 'A company\'s insiders (by ticker or CIK): who they are, what they hold, the last 90 days of buying and selling, its signals and news.', { symbol: SYMBOL, cik: CIK }),
-    tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap, commodity: gold and silver): price, 24 h and 7 d change, market cap, volume, source and time.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, limit: LIMIT(250, 100) }),
+    tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap; commodity: gold and silver; equity: US stocks at their last close, the most traded first): price, 24 h (a stock: the day) and 7 d change, market cap, volume, source and time; sort gainers or losers by the change.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, sort: { type: 'string', enum: ['gainers', 'losers'] }, limit: LIMIT(250, 100) }),
     tool('quote', 'A price', 'One instrument\'s latest price with its source and time, and its price history over a range.', { symbol: SYMBOL, range: { type: 'string', enum: ['1d', '7d', '30d', '1y', 'all'] } }, ['symbol']),
     tool('funds', 'Famous funds', 'Well-known investors\' and funds\' portfolios from SEC Form 13F (Berkshire Hathaway, Bridgewater, ARK …): each one\'s total, quarter and top holdings.'),
     tool('fund', 'A fund\'s portfolio', 'One fund\'s holdings from its newest 13F (value, weight, shares) and what changed from the quarter before: new, added, cut, sold out.', { cik: CIK }, ['cik']),
@@ -70,7 +70,7 @@ function createTradeMcp(ctx) {
             const x = await ctx.people.issuer(cik);
             return { ...x, news: ctx.news ? await ctx.news.forIssuer(cik) : [] };
         },
-        quotes: async (a) => ({ kind: a.kind || 'crypto', data: await ctx.markets.list({ kind: a.kind || 'crypto', limit: a.limit || 100 }) }),
+        quotes: async (a) => ({ kind: a.kind || 'crypto', data: await ctx.markets.list({ kind: a.kind || 'crypto', sort: a.sort || '', limit: a.limit || 100 }) }),
         quote: async (a) => {
             const i = await ctx.instruments.bySymbol(a.symbol);
             const qd = i ? await ctx.markets.quote(i.id) : null;

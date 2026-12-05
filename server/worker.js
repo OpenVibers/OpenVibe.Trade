@@ -15,7 +15,7 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, news = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
+function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
     let fundsTimer = null;
     let fundsRunning = false;
     /** Funds (domain/funds.js): a few managers' newest 13F reports. */
@@ -60,6 +60,14 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
             if (marketsTicks++ % 12 === 0) await markets.compact();
             return r;
         } catch (err) { log.error('[Trade] markets tick failed:', err.message); return null; } finally { marketsRunning = false; }
+    }
+    let stocksTimer = null;
+    let stocksRunning = false;
+    /** Stock prices (domain/stocks.js): a few trading days from the provider, the newest first. */
+    async function stocksTick() {
+        if (!stocks || !config.stocks || !config.stocks.enabled || stocksRunning) return null;
+        stocksRunning = true;
+        try { return await stocks.tick({ perTick: config.stocks.perTick }); } catch (err) { log.error('[Trade] stock prices tick failed:', err.message); return null; } finally { stocksRunning = false; }
     }
     let insidersTimer = null;
     let insidersRunning = false;
@@ -155,6 +163,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         briefsTick,
         insidersTick,
         marketsTick,
+        stocksTick,
         newsTick,
         fundsTick,
         gamesTick,
@@ -198,6 +207,11 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 marketsTimer.unref();
                 setTimeout(() => marketsTick().catch(() => {}), 10_000).unref();
             }
+            if (stocks && config.stocks && config.stocks.enabled && config.stocks.key) {
+                stocksTimer = setInterval(() => stocksTick().catch(() => {}), config.stocks.intervalMs);
+                stocksTimer.unref();
+                setTimeout(() => stocksTick().catch(() => {}), 90_000).unref();
+            }
             if (people && edgar && config.insiders && config.insiders.enabled) {
                 insidersTimer = setInterval(() => insidersTick().catch(() => {}), config.insiders.intervalMs);
                 insidersTimer.unref();
@@ -209,7 +223,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(stocksTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); },
     };
 }
 
