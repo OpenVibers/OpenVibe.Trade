@@ -97,6 +97,7 @@ async function createApp(opts = {}) {
     // The one sharing system (design 2026-11-06): a watchlist is its owner's until the Share sheet says otherwise.
     ctx.sharing = opts.sharing || createSharing({ db: store.db, config, fetchImpl, log });
     ctx.watchlists = createWatchlists({ store, config, ctx });
+    ctx.portfolios = require('./domain/portfolios').createPortfolios({ store, ctx });
     ctx.context = createContext({ store, config, ctx });
     ctx.indexing = createIndexing({ store, config, ctx, indexnow });
     ctx.reading = createReading({ store, ctx });
@@ -287,6 +288,7 @@ async function createApp(opts = {}) {
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/funds').createFundsApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/games').createGamesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/congress').createCongressApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/portfolios').createPortfoliosApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
     // MCP (12-04, server/mcp.js): everything Trade shows as tools for agents; public information, read only.
     {
@@ -302,7 +304,7 @@ async function createApp(opts = {}) {
     // ── Pages (the viewer is resolved for browsers only; service tokens are not identities here) ──
     app.use(ctx.viewers.middleware({ services: false }));
     app.use(createDiscovery(ctx));
-    app.use(['/watchlists', '/alerts', '/editor'], rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false }));
+    app.use(['/watchlists', '/alerts', '/editor', '/portfolios'], rateLimit({ windowMs: 60_000, max: 120, standardHeaders: true, legacyHeaders: false }));
     app.use(createPrivate(ctx));
     app.use(createEditor(ctx));
 
@@ -311,6 +313,7 @@ async function createApp(opts = {}) {
     app.use(require('./http/funds').createFundsPages(ctx));
     app.use(require('./http/games').createGamesPages(ctx));
     app.use(require('./http/congress').createCongressPages(ctx));
+    app.use(require('./http/portfolios').createPortfoliosPages(ctx));
     const pageRoutes = createPages(ctx);
     // The agent layer (openvibe-shared/agent-layer): /.well-known/agent.json and the Markdown twins of the
     // public pages. Mounted before the page routes but gated to twin requests only, so a browser keeps the

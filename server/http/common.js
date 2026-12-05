@@ -20,6 +20,13 @@ const { ApiError, asApiError, privateNoStore } = require('./errors');
 
 const NOTICES = {
     watchlist_created: 'Watchlist created.',
+    portfolio_started: 'Portfolio started, with its paper cash.',
+    portfolio_added: 'Added at the latest price.',
+    portfolio_taken: 'Taken out at the latest price.',
+    portfolio_shown: 'It is on the leaderboard (a portfolio joins after a day).',
+    portfolio_hidden: 'It is off the leaderboard: only you can see it.',
+    portfolio_renamed: 'Portfolio renamed.',
+    portfolio_deleted: 'Portfolio deleted.',
     watchlist_renamed: 'Watchlist renamed.',
     watchlist_deleted: 'Watchlist deleted.',
     item_added: 'Added to your watchlist.',

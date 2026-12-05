@@ -66,6 +66,9 @@ const BUDGETS = {
     'trade.watchlist.create': { minute: 10, hour: 100 },
     // Renaming, deleting and adding or removing instruments: a few clicks in a row.
     'trade.watchlist.update': { minute: 60, hour: 600 },
+    // Paper portfolios (domain/portfolios.js): a person keeps a few; adding and taking out are clicks in a row.
+    'trade.portfolio.create': { minute: 10, hour: 100 },
+    'trade.portfolio.update': { minute: 60, hour: 600 },
     // Every alert rule is evaluated against each new observation and document of its instrument.
     'trade.alert.create': { minute: 20, hour: 100 },
     'trade.alert.delete': { minute: 60, hour: 600 },
