@@ -44,6 +44,7 @@ const quiet = { log() {}, warn() {}, error() {} };
         assert.match(errorOf(await form(alice, '/portfolios/add', { portfolio_id: id, symbol: 'NOPE', amount: '10' })), /No such instrument/);
         assert.match(errorOf(await form(alice, '/portfolios/add', { portfolio_id: id, symbol: 'AAPL' })), /Say how many/);
         assert.match(errorOf(await form(alice, '/portfolios/take', { portfolio_id: id, symbol: 'AAPL', quantity: '26' })), /It holds 25 AAPL/);
+        assert.match(errorOf(await form(alice, '/portfolios/take', { portfolio_id: id, symbol: 'AAPL', amount: '5200' })), /It holds 25 AAPL/, 'by dollars too: $5,200 is 26 at $200');
     });
 
     await check('valued at today\'s quote; part taken out, the gain on it kept', async () => {
@@ -57,7 +58,8 @@ const quiet = { log() {}, warn() {}, error() {} };
         const page = await t.get(`/portfolios/${id}`, { as: alice });
         assert.strictEqual(page.status, 200);
         assert.match(page.headers.get('cache-control'), /private/);
-        assert.match(page.text, /Only you can see this portfolio\. Paper money: practice and track ideas\. Nothing is bought, sold or held/);
+        assert.match(page.text, /Only you can see this portfolio\.<\/p>\n<p class="muted">Paper money: practice and track ideas\. Nothing is bought, sold or held/);
+        assert.match(page.text, /<button type="submit" formaction="\/portfolios\/take">Take out<\/button>/);
         assert.match(page.text, /<span class="mk-big">\$10,500\.00<\/span> <span class="mk-up">\+5\.00%<\/span>/);
         assert.match(page.text, /action="\/portfolios\/add"/);
     });

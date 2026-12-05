@@ -7,7 +7,7 @@
  * who may show one on the leaderboard under a name they choose, ranked by its return (a portfolio a day old or more).
  *
  *   create(subject, { name, cash }), rename(p, name), remove(p), show(p, { on, as })
- *   add(p, instrument, { quantity | amount }), take(p, instrument, { quantity | all })
+ *   add(p, instrument, { quantity | amount }), take(p, instrument, { quantity | amount | all })
  *   view(viewer, id)       { portfolio, mine } for the owner, or anyone for a shown one; null otherwise
  *   summary(p)             positions (quantity, average cost, price, value, gain), cash, value, return, the moves
  *   leaderboard({ limit }) shown portfolios by return
@@ -134,15 +134,16 @@ function createPortfolios({ store, ctx }) {
             await record(p, instrument, qty, qd);
             return { quantity: qty, price, cost: round(cost) };
         },
-        /** Take out a quantity (or all) of a position at its quote, back to the paper cash. */
-        async take(p, instrument, { quantity, all } = {}) {
+        /** Take out a quantity, a dollar amount or all of a position at its quote, back to the paper cash. */
+        async take(p, instrument, { quantity, amount, all } = {}) {
             if (!instrument) throw new ApiError(404, 'instrument.not_found', 'No such instrument');
             const held = Number((await q.held.get(p.id, instrument.id)).qty);
             if (!(held > 0)) throw new ApiError(422, 'portfolio.not_held', `This portfolio holds no ${instrument.symbol}`);
-            const qty = all ? held : positive(quantity, 1e12);
-            if (qty == null) throw new ApiError(422, 'portfolio.quantity', 'Say how many to take out, or all');
-            if (qty > held * (1 + 1e-9)) throw new ApiError(422, 'portfolio.too_many', `It holds ${held.toLocaleString('en-US', { maximumFractionDigits: 8 })} ${instrument.symbol}`);
             const qd = await quoteFor(instrument);
+            const dollars = positive(amount, CASH.max * 10);
+            const qty = all ? held : positive(quantity, 1e12) ?? (dollars != null ? dollars / Number(qd.price) : null);
+            if (qty == null) throw new ApiError(422, 'portfolio.quantity', 'Say how many to take out, or how many dollars\' worth');
+            if (qty > held * (1 + 1e-9)) throw new ApiError(422, 'portfolio.too_many', `It holds ${held.toLocaleString('en-US', { maximumFractionDigits: 8 })} ${instrument.symbol}`);
             await record(p, instrument, -Math.min(qty, held), qd);
             return { quantity: Math.min(qty, held), price: Number(qd.price), proceeds: round(Math.min(qty, held) * Number(qd.price)) };
         },

@@ -8,7 +8,7 @@
  *   GET  /portfolios/:id             one: its owner's, or a shown one (read only)
  *   POST /portfolios                 start one { name, cash? }
  *   POST /portfolios/add             { portfolio_id, symbol, amount | quantity }   at the latest quote
- *   POST /portfolios/take            { portfolio_id, symbol, quantity | all }      at the latest quote
+ *   POST /portfolios/take            { portfolio_id, symbol, quantity | amount | all }   at the latest quote
  *   POST /portfolios/show            { portfolio_id, on, as }                       on or off the leaderboard
  *   POST /portfolios/rename          { portfolio_id, name }
  *   POST /portfolios/delete          { portfolio_id }
@@ -79,7 +79,7 @@ function createPortfoliosPages(ctx) {
     }));
     define(router, 'post', '/portfolios/take', 'takeFromPortfolioForm', ...common.signedInForm, B('trade.portfolio.update'), (req, res) => form(req, res, back(req), async () => {
         const p = await mine(req);
-        await portfolios.take(p, await instrumentOf(req.body.symbol), { quantity: req.body.quantity, all: String(req.body.all || '') === '1' });
+        await portfolios.take(p, await instrumentOf(req.body.symbol), { quantity: req.body.quantity, amount: req.body.amount, all: String(req.body.all || '') === '1' });
         return { n: 'portfolio_taken' };
     }));
     define(router, 'post', '/portfolios/show', 'showPortfolioOnBoardForm', ...common.signedInForm, B('trade.portfolio.update'), (req, res) => form(req, res, back(req), async () => {
