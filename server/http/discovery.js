@@ -198,6 +198,11 @@ function createDiscovery(ctx) {
     }
     const pageLastmod = (instrument, changes) => Math.max(instrument.updated_at || 0, instrument.context_published_at || 0, changes.get(instrument.id) || 0);
 
+    // The people sitemap's lastmod: the newest insider filing or Congress report (a day), or now when there is none.
+    async function peopleNewest() {
+        const r = await store.db.prepare('SELECT GREATEST((SELECT max(last_filed) FROM trade_people), (SELECT max(filed) FROM trade_congress_filings)) AS d').get();
+        return r && r.d ? `${r.d}T00:00:00.000Z` : new Date(store.now()).toISOString();
+    }
     define(router, 'get', '/sitemap.xml', 'sitemapIndex', async (_req, res) => {
         const [entries, changes] = await Promise.all([instrumentEntries(), pageChanges()]);
         const times = entries.filter(({ decision }) => decision.indexable).map(({ instrument }) => pageLastmod(instrument, changes)).filter(Boolean);
@@ -206,7 +211,7 @@ function createDiscovery(ctx) {
         xml(res, seo.sitemapIndex([
             { loc: abs('/sitemaps/pages.xml'), ...(pagesNewest ? { lastmod: new Date(Math.max(pagesNewest.first_seen_at, pagesNewest.published_at || 0)).toISOString() } : {}) },
             { loc: abs('/sitemaps/instruments.xml'), ...(newest ? { lastmod: newest } : {}) },
-            { loc: abs('/sitemaps/people.xml') },
+            { loc: abs('/sitemaps/people.xml'), lastmod: await peopleNewest() },
         ]));
     });
 
