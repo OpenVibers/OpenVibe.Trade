@@ -7,7 +7,7 @@
  *   tick({ perTick })      the indexes (every few hours), then up to perTick reports read, the newest first
  *   parsePtr(text)         a House report's rows from pdftotext -layout: owner, asset, ticker, type, dates, amount range
  *   parseSenatePtr(html)   a Senate report's rows from its table
- *   recent(), members(), member(ref), symbol(ticker), popular(), stats()
+ *   recent(), members(), member(ref), symbol(ticker), popular(), late(), stats()
  *
  * Rows are read as written. A report with no text is a scanned paper report: recorded as scanned, linked, not guessed.
  * eFD's list names no state: a senator's comes from searching each state once a day while a name is without one.
@@ -303,6 +303,21 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         return rows.map((x) => ({ member: memberOf(x), trades: x.trades, purchases: x.purchases, sales: x.sales, amount_low: Number(x.low || 0), amount_high: Number(x.high || 0), last: x.last }));
     }
 
+    /**
+     * The members who reported the most trades late: disclosed more than 45 days after the trade (the STOCK Act's
+     * limit), among the trades made in the last `days`; with the latest a trade came and their trades in all.
+     */
+    async function late({ days = 365, limit = 15 } = {}) {
+        const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
+        const rows = await db.prepare(`SELECT m.id, m.name, m.slug, m.chamber, m.state_dst, count(*)::int AS trades,
+                count(*) FILTER (WHERE f.filed::date - t.traded_on::date > 45)::int AS late, max(f.filed::date - t.traded_on::date)::int AS worst
+              FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id = t.doc_id JOIN trade_congress_members m ON m.id = t.member_id
+             WHERE t.traded_on IS NOT NULL AND t.traded_on >= ? AND t.traded_on ~ '^\\d{4}-\\d{2}-\\d{2}$'
+             GROUP BY m.id HAVING count(*) FILTER (WHERE f.filed::date - t.traded_on::date > 45) > 0
+             ORDER BY late DESC, worst DESC, m.name LIMIT ?`).all(since, Math.min(Math.max(Number(limit) || 15, 1), 100));
+        return rows.map((x) => ({ member: memberOf({ ...x, member_id: x.id }), late: x.late, trades: x.trades, worst_days: x.worst }));
+    }
+
     /** The companies Congress traded the most in the last `days`. */
     async function popular({ days = 30, limit = 20 } = {}) {
         const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
@@ -343,7 +358,7 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         return s;
     }
 
-    return { tick, readIndex, readSenateIndex, readReport, recent, members, popular, member, symbol, stats };
+    return { tick, readIndex, readSenateIndex, readReport, recent, members, popular, late, member, symbol, stats };
 }
 
 module.exports = { createCongress, parsePtr, parseSenatePtr, senateName, amountOf, assetOf, KINDS, OWNERS, ASSET_TYPES };

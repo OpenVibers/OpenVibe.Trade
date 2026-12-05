@@ -39,7 +39,7 @@ function listHref({ side = '', chamber = '', page = 1 } = {}) {
     return `/congress${q.length ? `?${q.join('&')}` : ''}`;
 }
 
-function congressPage({ trades, popular, members, stats, side = '', chamber = '', page = 1, more = false }) {
+function congressPage({ trades, popular, members, stats, late = [], side = '', chamber = '', page = 1, more = false }) {
     const chip = (v, label) => html`<a class="cg-chip" href="${listHref({ side: v, chamber })}" aria-current="${side === v ? 'page' : 'false'}">${label}</a>`;
     const room = (v, label) => html`<a class="cg-chip" href="${listHref({ side, chamber: v })}" aria-current="${chamber === v ? 'page' : 'false'}">${label}</a>`;
     const s = stats || {};
@@ -48,6 +48,7 @@ function congressPage({ trades, popular, members, stats, side = '', chamber = ''
 <p class="lede">What members of the House and senators bought and sold. ${DISCLAIMER}</p>
 ${s.trades ? html`<p class="pp-total"><strong>${Number(s.trades).toLocaleString('en-US')}</strong> <span>trades by ${s.members} members, from ${Number(s.read).toLocaleString('en-US')} reports${s.last_filed ? `; the newest filed ${s.last_filed}` : ''}${s.due ? ` (${s.due} more being read)` : ''}.</span></p>` : ''}
 ${page === 1 && popular.length ? html`<section aria-labelledby="cg-pop"><h2 id="cg-pop">Most traded in the last 30 days</h2><ol class="pp-movers">${popular.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset} · ${x.members} member${x.members === 1 ? '' : 's'} · ${x.purchases} purchase${x.purchases === 1 ? '' : 's'}, ${x.sales} sale${x.sales === 1 ? '' : 's'}</small></li>`)}</ol></section>` : ''}
+${page === 1 && late.length ? html`<section aria-labelledby="cg-late"><h2 id="cg-late">Reported late</h2><p class="muted">Members whose trades were disclosed more than ${LATE_DAYS} days after they were made (the STOCK Act's limit), among the trades of the last year.</p><ol class="pp-movers">${late.map((x) => html`<li><a href="${memberHref(x.member)}">${x.member.name}</a> <small>${seat(x.member)} · ${x.late} of ${x.trades} trades late · the latest ${x.worst_days} days after</small></li>`)}</ol></section>` : ''}
 ${page === 1 && members.length ? html`<section aria-labelledby="cg-mem"><h2 id="cg-mem">The most active members, 90 days</h2><ol class="pp-movers">${members.map((x) => html`<li><a href="${memberHref(x.member)}">${x.member.name}</a> <small>${seat(x.member)} · ${x.trades} trades: ${x.purchases} purchases, ${x.sales} sales · ${range(x.amount_low, x.amount_high)} in all</small></li>`)}</ol></section>` : ''}
 <section aria-labelledby="cg-new"><h2 id="cg-new">${side === 'P' ? 'Purchases' : side === 'S' ? 'Sales' : 'Every trade'}${chamber ? ` in the ${CHAMBER_WORDS[chamber]}` : ''}, the newest reported first</h2>
 <nav class="cg-chips" aria-label="Show">${chip('', 'All')}${chip('P', 'Purchases')}${chip('S', 'Sales')}<span class="cg-gap" aria-hidden="true"></span>${room('', 'Both chambers')}${room('house', 'House')}${room('senate', 'Senate')}</nav>
