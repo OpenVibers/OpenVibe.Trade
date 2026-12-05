@@ -20,8 +20,10 @@ const { newId, iso } = require('./helpers');
 const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
 const EVERY_MS = 7 * DAY;
-// Dossiers written before this time are redone at once (12-05: prices per share were rounded to whole dollars).
-const REDO_BEFORE = Date.parse('2026-12-05T03:00:00Z');
+// Dossiers written before this time are redone at once (12-05: rounded prices, then the guard).
+const REDO_BEFORE = Date.parse('2026-12-05T04:00:00Z');
+// Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05) redoes the dossiers once.
+const FORMAT = 'dossier-2';
 const CODES = { P: 'bought on the market', S: 'sold on the market', A: 'was granted', M: 'exercised options for', F: 'gave up shares for tax on', G: 'gave as a gift', D: 'returned to the company', C: 'converted', X: 'exercised', J: 'other' };
 const KINDS = { P: 'purchase', S: 'sale', SP: 'partial sale', E: 'exchange' };
 const SIGNALS = { big_sale: 'a big sale', stake_sold: 'sold a large share of their stake', first_sale: 'a first sale in years', cluster_selling: 'insiders selling together', own_money_buy: 'a purchase with their own money' };
@@ -29,6 +31,47 @@ const money = (v) => (v == null ? '' : `$${Math.round(Number(v)).toLocaleString(
 // A price per share keeps its cents (four places under a dollar): "$2" for $2.10 made totals that did not add up.
 const price = (v) => (v == null ? '' : `$${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: Number(v) < 1 ? 4 : 2 })}`);
 const num = (v) => (v == null ? '' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 }));
+
+
+// ── The guard (12-05, from reading the first live dossiers): whatever model writes the text, Trade keeps only what its
+// sources carry. A number in a fact must be in that fact's own sources (a sentence of the summary: in any source);
+// the date shown beside a fact is not repeated at its start; a pronoun guessed from a name becomes the surname; a
+// fact that repeats an earlier one is left out.
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
+const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
+const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, mn: 1e6, billion: 1e9, b: 1e9, bn: 1e9 };
+/** The amounts a text states, as numbers: "$7.95M" is 7950000, "1,250" is 1250; dates and years are not amounts. */
+function amounts(text) {
+    const out = [];
+    const t = String(text || '').replace(DATES, ' ');
+    for (const m of t.matchAll(/\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|mn|bn|[kmb])?\b/gi)) {
+        const v = Number(m[1].replace(/,/g, ''));
+        if (!Number.isFinite(v)) continue;
+        if (!m[2] && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[1])) continue;   // a year
+        out.push(m[2] ? v * SCALE[m[2].toLowerCase()] : v);
+    }
+    return out;
+}
+/** Every amount of `text` is one the sources state (to a cent, or within 1% for a rounded large one). */
+function grounded(text, sourceText) {
+    const have = amounts(sourceText);
+    return amounts(text).every((v) => v <= 10 || have.some((s) => Math.abs(v - s) <= 0.005 || (v >= 1000 && Math.abs(v - s) / Math.max(s, 1) <= 0.01)));
+}
+const PRONOUNS = [[/\bhimself\b|\bherself\b/g, (n) => n], [/\bhis\b|\bhers\b/g, (n) => `${n}'s`], [/\bHis\b|\bHers\b/g, (n) => `${n}'s`],
+    [/\b[Hh]e\b|\b[Ss]he\b|\bhim\b/g, (n) => n], [/\b[Hh]er\b/g, (n) => `${n}'s`]];
+/** A pronoun guessed from the name, as the surname (the page never guesses who someone is). */
+function byName(text, surname) {
+    let t = String(text || '');
+    for (const [re, to] of PRONOUNS) t = t.replace(re, to(surname));
+    return t;
+}
+/** A fact's text without the date it carries beside it ("2026-12-04: On 2026-12-04, Vlcek sold …" → "Vlcek sold …"). */
+function withoutLeadDate(text) {
+    let t = String(text || '').trim();
+    for (let k = 0; k < 2; k++) t = t.replace(new RegExp(`^(?:on\\s+|as of\\s+)?(?:\\d{4}-\\d{2}-\\d{2}|(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})\\s*[:,\\-–]?\\s*`, 'i'), '');
+    return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+const surnameOf = (name) => String(name || '').replace(/,?\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i, '').trim().split(/\s+/).pop() || 'They';
 
 function createDossiers({ store, ai = null, log = console }) {
     const { db } = store;
@@ -100,7 +143,7 @@ function createDossiers({ store, ai = null, log = console }) {
             add({ source_type: 'trade.news', source_id: n.url, title: `${n.title} (${n.source_host || 'news'})`, url: n.url, published_at: n.published || undefined, content: n.snippet || n.title });
         }
         if (sources.length < 2) return null;
-        const hash = crypto.createHash('sha256').update(JSON.stringify([person, sources.map((s) => [s.source_id, s.content])])).digest('hex');
+        const hash = crypto.createHash('sha256').update(JSON.stringify([FORMAT, person, sources.map((s) => [s.source_id, s.content])])).digest('hex');
         return { input: { person, sources }, refs: sources.map((s) => ({ title: String(s.title).slice(0, 200), url: s.url || null })), hash };
     }
 
@@ -116,14 +159,28 @@ function createDossiers({ store, ai = null, log = console }) {
         const out = r.output;
         const gaps = Array.isArray(out.gaps) ? out.gaps.map((g) => String(g).slice(0, 300)).slice(0, 20) : [];
         const facts = [];
+        const surname = surnameOf(prepared.input.person.name);
+        const said = (n) => `${prepared.input.sources[n].title}\n${prepared.input.sources[n].content || ''}`;
+        const everything = prepared.input.sources.map((s, n) => said(n)).join('\n');
         for (const f of Array.isArray(out.facts) ? out.facts : []) {
-            const text = String((f && f.text) || '').trim().slice(0, 500);
+            const text = byName(withoutLeadDate(String((f && f.text) || '').slice(0, 500)), surname);
             const cites = [...new Set((Array.isArray(f && f.citations) ? f.citations : []).filter((n) => Number.isInteger(n) && n >= 0 && n < prepared.refs.length))];
             if (!text) continue;
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
-            facts.push({ text, date: f.date ? String(f.date).slice(0, 40) : null, sources: cites });
+            if (!grounded(text, cites.map(said).join('\n'))) { gaps.push(`Left out (a number its sources do not state): ${text.slice(0, 200)}`); continue; }
+            const nums = new Set(amounts(text).filter((v) => v > 10));
+            const date = f.date ? String(f.date).slice(0, 40) : null;
+            if (facts.some((g) => g.date === date && g.sources.some((n) => cites.includes(n)) && [...nums].filter((v) => g.nums.has(v)).length >= Math.min(2, nums.size) && nums.size)) {
+                gaps.push(`Left out (repeats an earlier fact): ${text.slice(0, 200)}`);
+                continue;
+            }
+            facts.push({ text, date, sources: cites, nums });
         }
-        const summary = String(out.summary || '').trim().slice(0, 1500);
+        for (const f of facts) delete f.nums;
+        // The summary keeps the sentences whose amounts some source states.
+        const summary = String(out.summary || '').trim().slice(0, 1500).split(/(?<=[.!?])\s+(?=[A-Z])/)
+            .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })
+            .join(' ').trim();
         if (!summary && !facts.length) return { made: false, reason: 'empty' };
         if (ADVICE_RE.test(summary) || facts.some((f) => ADVICE_RE.test(f.text))) {
             log.warn(`[Trade] dossier for ${subject.kind} ${subject.key} refused: it read as advice`);
