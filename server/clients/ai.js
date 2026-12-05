@@ -71,8 +71,8 @@ function createAi({ config, fetchImpl = globalThis.fetch }) {
      * workflow's own class is background); it is how a refused or expired batch falls back once. An
      * idempotencyKey makes a retried fallback return the same run instead of a second one.
      */
-    async function run(input, { latency = null, idempotencyKey = null } = {}) {
-        const body = { workflow: WORKFLOW, input };
+    async function run(input, { latency = null, idempotencyKey = null, workflow = WORKFLOW } = {}) {
+        const body = { workflow, input };
         if (latency) body.options = { latency };
         if (idempotencyKey) body.idempotency_key = idempotencyKey;
         const send = () => request('POST', `/api/v1/runs?wait=${config.ai.waitMs}`, body, config.ai.waitMs + 5000);
@@ -88,7 +88,7 @@ function createAi({ config, fetchImpl = globalThis.fetch }) {
         }
         const r = runView(out.body && out.body.run);
         if (!r || !DONE.has(r.status) || !r.output) {
-            throw new AiError('ai.no_result', `The ${WORKFLOW} run did not finish with a result (${r ? r.status : 'no run'})`);
+            throw new AiError('ai.no_result', `The ${workflow} run did not finish with a result (${r ? r.status : 'no run'})`);
         }
         return r;
     }

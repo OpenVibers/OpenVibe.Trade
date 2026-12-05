@@ -188,6 +188,15 @@ function load(env = process.env) {
             pdftotext: String(env.TRADE_PDFTOTEXT || 'pdftotext'),
         },
 
+        // Dossiers (domain/dossiers.js; 12-05): every intervalMs up to perTick people and members of Congress with fresh
+        // activity get an AI-written profile (OpenVibe.AI trade.summarize_person), at most perDay a day for the site.
+        dossiers: {
+            enabled: env.TRADE_DOSSIERS !== 'off',
+            intervalMs: Math.max(int(env.TRADE_DOSSIERS_INTERVAL_MS, 30 * 60_000), 60_000),
+            perTick: Math.min(Math.max(int(env.TRADE_DOSSIERS_PER_TICK, 2), 1), 10),
+            perDay: Math.min(Math.max(int(env.TRADE_DOSSIERS_PER_DAY, 40), 0), 500),
+        },
+
         // OpenVibe.AI (clients/ai.js): trade.summarize_market_context writes the AI briefs. Off without the URL.
         ai: {
             internalUrl: trim(env.OV_AI_INTERNAL_URL || ''),

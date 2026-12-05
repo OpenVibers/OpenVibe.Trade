@@ -83,12 +83,22 @@ function moversTable(list) {
     return html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${personHref(m.person)}">${m.person.name}</a> <span>${company(m.symbol)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${m.last}</small></li>`)}</ol>`;
 }
 
+/** An AI-written dossier (domain/dossiers.js): the summary, each fact with its date and its sources, labelled as such. */
+function dossierSection(d) {
+    if (!d) return '';
+    return html`<section aria-labelledby="pp-brief" class="pp-dossier"><h2 id="pp-brief">In brief <small class="pp-ai">AI-written, not reviewed</small></h2>
+<p>${d.summary}</p>
+${d.facts.length ? html`<ul class="pp-facts">${d.facts.map((f) => html`<li>${f.text}${f.date ? html` <small>${f.date}</small>` : ''} ${f.sources.map((s, i) => (s.url ? html`<a href="${s.url}" rel="noopener nofollow" title="${s.title}">[${i + 1}]</a>` : html`<span title="${s.title}">[${i + 1}]</span>`))}</li>`)}</ul>` : ''}
+<p class="muted">Written by OpenVibe AI on ${d.created_at.slice(0, 10)} only from the filings, reports and news Trade holds; each line links the sources it rests on. Information only; not investment advice.</p></section>`;
+}
+
 function personPage({ p }) {
     const pf = p.portfolio;
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }]))}
 <h1>${p.name}</h1>
 <p class="lede">${p.roles.length ? raw(p.roles.slice(0, 4).map((r) => html`${roleWords(r)} of ${company(r.symbol, r.issuer)}`.toString()).join(' · ')) : (p.kind === 'entity' ? 'An entity that reports its holdings to the SEC.' : 'An insider who reports to the SEC.')}</p>
 <p class="muted">SEC CIK ${p.cik} · last filed ${p.last_filed || '–'} · ${DISCLAIMER}</p>
+${dossierSection(p.dossier)}
 <section aria-labelledby="pp-pf"><h2 id="pp-pf">Their portfolio, from what they filed</h2>
 ${pf.positions.length ? html`<p class="pp-total"><strong>${usd(pf.total_usd)}</strong> <span>in the companies they report on, priced by ${pf.priced_by}</span></p>
 <div class="pp-scroll" role="region" tabindex="0" aria-label="Portfolio"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Weight</th></tr></thead>
@@ -153,6 +163,7 @@ ${x.news && x.news.length ? html`<h3>In the news</h3>${newsList(x.news)}` : ''}<
 }
 
 const STYLES = `
+.pp-dossier{border:1px solid var(--line,rgba(127,127,127,.25));border-radius:.8rem;padding:.4rem 1rem .6rem;margin:1rem 0}.pp-ai{font-size:.8rem;font-weight:500;color:var(--muted,#6b7280);margin-left:.4rem}.pp-facts{padding-left:1.1rem;display:grid;gap:.35rem}.pp-facts a{text-decoration:none;font-size:.85em}
 .pp-news{list-style:none;margin:0;padding:0;display:grid;gap:.75rem}.pp-news li p{margin:.2rem 0 0;color:var(--muted,#6b7280);font-size:.9rem}.pp-news small{color:var(--muted,#6b7280)}
 .pp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.25rem}
 .pp-movers{margin:0;padding-left:1.25rem;display:grid;gap:.5rem}.pp-movers li{line-height:1.4}.pp-movers strong{margin-left:.35rem}.pp-movers small{display:block;color:var(--muted,#6b7280)}
@@ -167,4 +178,4 @@ const STYLES = `
 .pp-table td::before{content:attr(data-label);color:var(--muted,#6b7280);text-align:left;flex:none}.pp-table td:first-child{font-weight:600}.pp-scroll{overflow:visible}}
 `;
 
-module.exports = { STYLES, newsPage, newsList, peoplePage, personPage, insidersPage, signalsPage, issuerSection, signalWords, personHref, usd };
+module.exports = { STYLES, dossierSection, newsPage, newsList, peoplePage, personPage, insidersPage, signalsPage, issuerSection, signalWords, personHref, usd };
