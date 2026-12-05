@@ -76,6 +76,28 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.strictEqual(runs.length, before, 'no run for the same inputs');
     });
 
+    await check('the guard: numbers its sources do not state, a lead date, a guessed pronoun, a repeat', async () => {
+        answer = (input) => ({
+            summary: `${input.person.name} is a chief executive. He sold 60,000 shares at $50.00 a share. He also sold 999,999 shares.`,
+            facts: [
+                { text: '2026-12-02: On 2026-12-02, he sold 60,000 shares at $50.00 a share for $3,000,000.', date: '2026-12-02', citations: [1] },
+                { text: 'His sale of 60,000 shares brought $3,000,000.', date: '2026-12-02', citations: [1] },
+                { text: 'He sold 200,000 shares at $30 a share.', date: '2026-08-27', citations: [1] },
+                { text: 'On December 2, 2026 his stake stood at about 40,000 shares, worth some $2 million.', date: '2026-12-02', citations: [1] },
+            ],
+            citations: [], gaps: [],
+        });
+        t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
+        assert.deepStrictEqual(await D.make({ kind: 'person', key: 'ppl_0001111111' }), { made: true });
+        const d = await D.latest('person', 'ppl_0001111111');
+        assert.strictEqual(d.summary, 'Anthony E Stark is a chief executive. Stark sold 60,000 shares at $50.00 a share.');
+        assert.deepStrictEqual(d.facts.map((f) => f.text), ['Stark sold 60,000 shares at $50.00 a share for $3,000,000.']);
+        assert.ok(d.gaps.some((g) => /^Left out of the summary \(a number no source states\): Stark also sold 999,999/.test(g)));
+        assert.ok(d.gaps.some((g) => /^Left out \(repeats an earlier fact\): Stark's sale of 60,000/.test(g)));
+        assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): Stark sold 200,000 shares at \$30/.test(g)));
+        assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): .*\$2 million/.test(g)), 'a stake worth "$2 million" no source states');
+    });
+
     await check('advice is refused; the daily cap holds', async () => {
         answer = () => ({ summary: 'You should buy ACME now.', facts: [], citations: [], gaps: [] });
         t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
