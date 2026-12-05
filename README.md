@@ -199,6 +199,13 @@ Trade shows only what a source stated:
   real-time prices) and Hypixel SkyBlock's bazaar, every 15 minutes, with hourly history for each game's 400 most traded
   items. Pages `/games`, `/games/<game>`, `/games/<game>/<id>-<name>`; API `/api/v1/games…`. Information only: nothing
   here sells game items for money. `TRADE_GAMES=off` stops it.
+- **Dossiers** (12-05; `domain/dossiers.js`, migration `0020`): a short profile of each insider with a signal and each
+  member of Congress with a report in the last two weeks, written by OpenVibe.AI (`trade.summarize_person`, background
+  class, low effort) only from what Trade holds: their roles and trades from the filings or their Congress report rows,
+  the signals, the news Exchange found. Every fact keeps its sources (one without is dropped and kept as a gap); advice
+  is refused; the same inputs are never asked twice; a week between dossiers each; at most `TRADE_DOSSIERS_PER_DAY` (40)
+  a day, `TRADE_DOSSIERS_PER_TICK` (2) every 30 minutes. Shown as "In brief, AI-written, not reviewed" on person and
+  member pages (and in their JSON). `TRADE_DOSSIERS=off` stops it.
 - **Paper portfolios** (12-05; `domain/portfolios.js`, `http/portfolios.js`, migration `0018`): a signed-in person's
   practice portfolios in paper dollars (start with $1,000 to $10M; $100,000 by default; ten each). Nothing is bought,
   sold or held: a portfolio is its paper cash and its moves, each a quantity added or taken out at the latest quote

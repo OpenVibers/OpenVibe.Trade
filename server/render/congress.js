@@ -5,7 +5,7 @@
  * company page's section. Every amount is the range the member reported; every row links its report.
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
-const { usd, newsList } = require('./people');
+const { usd, newsList, dossierSection } = require('./people');
 
 const memberHref = (m) => `/congress/${Number(m.id)}-${m.slug || 'member'}`;
 const seat = (m) => {
@@ -55,7 +55,7 @@ ${tradesTable(trades)}
 <p>${page > 1 ? html`<a href="${listHref({ side, chamber, page: page - 1 })}">Newer</a> · ` : ''}${more ? html`<a href="${listHref({ side, chamber, page: page + 1 })}">Older</a> · ` : ''}As JSON: <a href="/api/v1/congress/trades${chamber ? `?chamber=${chamber}` : ''}">/api/v1/congress/trades</a></p></section>`;
 }
 
-function memberPage({ d, news = [] }) {
+function memberPage({ d, news = [], dossier = null }) {
     const m = d.member;
     const p = d.trades.filter((t) => t.kind === 'P').length;
     const s = d.trades.filter((t) => t.kind === 'S' || t.kind === 'SP').length;
@@ -63,6 +63,7 @@ function memberPage({ d, news = [] }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Congress', url: '/congress' }, { name: m.name }]))}
 <h1>${m.name}</h1>
 <p class="lede">${where(m)}. ${DISCLAIMER}</p>
+${dossierSection(dossier)}
 <p class="pp-total"><strong>${d.trades.length}</strong> <span>trades reported: ${p} purchases, ${s} sales${late ? `; ${late} reported more than ${LATE_DAYS} days after the trade` : ''}.</span></p>
 ${d.by_ticker.length ? html`<section aria-labelledby="cg-by"><h2 id="cg-by">By company</h2><div class="pp-scroll" role="region" tabindex="0" aria-label="By company"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Trades</th><th scope="col" class="num">Bought</th><th scope="col" class="num">Sold</th><th scope="col">Last</th></tr></thead>
 <tbody>${d.by_ticker.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset}</small></td><td class="num" data-label="Trades">${x.trades}</td>

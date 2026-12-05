@@ -1,0 +1,102 @@
+'use strict';
+/**
+ * Dossiers (12-05): an insider and a member of Congress with fresh activity get a short AI-written profile
+ * (OpenVibe.AI trade.summarize_person) from only what Trade holds about them: roles and trades from the filings or the
+ * Congress report rows, signals, news. A fact without a source is dropped and listed as a gap; advice is never kept;
+ * the same inputs are not asked twice; the site's daily cap holds; the page shows it labelled AI-written with each
+ * fact's sources. A fake OpenVibe.AI; no request leaves the machine.
+ */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { boot, check, done } = require('./helpers/boot');
+const { parseIndex } = require('../server/clients/house');
+
+const fx = (n) => fs.readFileSync(path.join(__dirname, 'fixtures', 'house', n), 'utf8');
+const quiet = { log() {}, warn() {}, error() {} };
+const filing = (acc, owner, issuer, rows) => ({
+    accession: acc, form: '4', filed: rows[0].date, accepted_at: null, period: rows[0].date, issuer,
+    owners: [{ cik: owner.cik, name: owner.name, director: false, officer: true, title: 'Chief Executive Officer', ten_percent: false, other: false, other_text: null }], plan_10b5_1: false,
+    rows: rows.map((r, i) => ({ seq: i, derivative: false, holding: false, security: 'Common Stock', direct: 'D', nature: null, underlying: null, exercise_price: null, expires: null,
+        acquired: r.code === 'P' ? 'A' : 'D', code: r.code, date: r.date, shares: r.shares, price: r.price, after: r.after })),
+});
+
+(async () => {
+    const runs = [];
+    let answer = (input) => ({
+        summary: `${input.person.name} is ${input.person.role}. They reported trades lately.`,
+        facts: [
+            { text: `${input.person.name} sold shares.`, date: '2026-12-02', citations: [1] },
+            { text: 'Something no source says.', date: null, citations: [] },
+            { text: 'Cited twice to the roles.', date: null, citations: [0, 0, 99] },
+        ],
+        disclaimer: 'Informational only; not investment advice.', citations: [0, 1], gaps: [],
+    });
+    const ai = {
+        enabled: true, WORKFLOW: 'trade.summarize_market_context', DONE: new Set(['succeeded']), FAILED: new Set(['failed']),
+        async run(input, opts) { runs.push({ input, opts }); return { runId: `run_${runs.length}`, status: 'succeeded', model: 'test-model', stub: false, output: answer(input) }; },
+        async start() { throw new Error('no batch here'); }, async get() { return null; }, async search() { return { ok: true, body: { results: [] } }; },
+    };
+    const house = {
+        reportUrl: (year, id) => `https://clerk.test/${year}/${id}.pdf`,
+        async index(year) { return year === 2026 ? parseIndex(fx('2026FD.xml')) : []; },
+        async report(year, id) { return { 20037952: fx('ptr-stocks.txt'), 20036879: fx('ptr-ranges.txt') }[id] || ''; },
+    };
+    const t = await boot({ log: quiet, house, senate: null, ai });
+    t.clock.advance(Date.parse('2026-12-10T12:00:00Z') - t.T0);
+    await t.ctx.congress.tick({ perTick: 8 });
+    const ACME = { cik: '0000099999', name: 'ACME ROCKETS INC', symbol: 'ACME' };
+    await t.instrument({ symbol: 'ACME', name: 'Acme Rockets Inc.', cik: '99999' });
+    await t.ctx.people.record(filing('0000000001-26-000002', { cik: '0001111111', name: 'STARK ANTHONY E' }, ACME, [{ code: 'S', date: '2026-12-02', shares: 60000, price: 50, after: 40000 }]));
+    const D = t.ctx.dossiers;
+
+    await check('who is due: people with a signal and members with a report in two weeks, the newest first', async () => {
+        const due = await D.due(4);
+        assert.deepStrictEqual(due.map((s) => [s.kind, s.name]), [['congress', 'Sheri Biggs'], ['congress', 'Harriet Hageman'], ['person', 'Anthony E Stark']]);
+        const prepared = await D.inputsFor(due.find((s) => s.kind === 'person'));
+        assert.deepStrictEqual(prepared.input.person, { name: 'Anthony E Stark', kind: 'insider', role: 'Chief Executive Officer of ACME ROCKETS INC' });
+        assert.match(prepared.input.sources[1].content, /^On 2026-12-02 Anthony E Stark sold on the market 60,000 Common Stock of ACME at \$50 a share \(\$3,000,000\); 40,000 held after\.$/);
+        const member = await D.inputsFor(due[1]);
+        assert.strictEqual(member.input.person.role, 'Member of the House for WY, at large');
+        assert.ok(member.input.sources.every((s) => s.source_type === 'trade.congress_report'));
+    });
+
+    await check('a tick writes dossiers: facts keep their sources, an unsourced one is a gap; the same inputs are not asked again', async () => {
+        const r = await t.ctx.worker.dossiersTick();
+        assert.deepStrictEqual(r, { made: 2, skipped: 0, failed: 0 }, 'perTick 2');
+        assert.ok(runs.every((x) => x.opts.workflow === 'trade.summarize_person' && x.opts.latency === 'background'));
+        const biggs = (await t.ctx.congress.members()).find((m) => m.member.name === 'Sheri Biggs').member;
+        const d = await D.latest('congress', biggs.id);
+        assert.strictEqual(d.facts.length, 2);
+        assert.deepStrictEqual(d.facts[1].sources.map((s) => s.title), ['Sheri Biggs\'s periodic transaction report filed 2026-12-03'], 'a repeated or out-of-range number is dropped');
+        assert.ok(d.gaps.some((g) => /Left out \(no source cited\): Something no source says\./.test(g)));
+        await t.ctx.worker.dossiersTick();
+        const before = runs.length;
+        assert.deepStrictEqual(await D.make({ kind: 'congress', key: String(biggs.id) }), { made: false, reason: 'unchanged' });
+        assert.strictEqual(runs.length, before, 'no run for the same inputs');
+    });
+
+    await check('advice is refused; the daily cap holds', async () => {
+        answer = () => ({ summary: 'You should buy ACME now.', facts: [], citations: [], gaps: [] });
+        t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
+        assert.deepStrictEqual(await D.make({ kind: 'person', key: 'ppl_0001111111' }), { made: false, reason: 'advice' });
+        assert.deepStrictEqual(await D.tick({ perTick: 5, perDay: 2 }), { made: 0, skipped: 0, failed: 0 }, 'two today already');
+    });
+
+    await check('the pages show it, labelled AI-written, each fact with its sources; the JSON carries it', async () => {
+        const biggs = (await t.ctx.congress.members()).find((m) => m.member.name === 'Sheri Biggs').member;
+        const page = await t.get(`/congress/${biggs.id}-sheri-biggs`);
+        assert.match(page.text, /<h2 id="pp-brief">In brief <small class="pp-ai">AI-written, not reviewed<\/small><\/h2>/);
+        assert.match(page.text, /Sheri Biggs is Member of the House for SC-03\./);
+        assert.match(page.text, /<a href="https:\/\/clerk\.test\/2026\/20036879\.pdf" rel="noopener nofollow" title="Sheri Biggs(&#39;|')s periodic transaction report filed 2026-12-03">\[1\]<\/a>/);
+        assert.strictEqual((await t.get(`/congress/${biggs.id}-sheri-biggs.json`)).json().dossier.ai_written, true);
+        answer = (input) => ({ summary: `${input.person.name} is a chief executive.`, facts: [{ text: 'Sold 60,000 shares.', date: '2026-12-02', citations: [1] }], citations: [], gaps: [] });
+        await D.make({ kind: 'person', key: 'ppl_0001111111' });
+        const p = await t.get('/p/1111111-anthony-e-stark');
+        assert.match(p.text, /Anthony E Stark is a chief executive\./);
+        assert.match(p.text, /href="https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/1111111\/000000000126000002\/"/);
+    });
+
+    await t.close();
+    done();
+})().catch((e) => { console.error(e); process.exit(1); });

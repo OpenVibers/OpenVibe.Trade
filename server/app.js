@@ -119,6 +119,7 @@ async function createApp(opts = {}) {
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
     // News (12-04): what Exchange's search finds about the people and companies with fresh signals.
     ctx.news = require('./domain/news').createNews({ store, ai: ctx.ai, log });
+    ctx.dossiers = require('./domain/dossiers').createDossiers({ store, ai: ctx.ai, log });
     // Funds (12-04): well-known managers' 13F portfolios and the funds holding each company.
     ctx.openfigi = opts.openfigi || require('./clients/openfigi').createOpenFigi({ config, fetchImpl });
     ctx.funds = require('./domain/funds').createFunds({ store, edgar: ctx.edgar, figi: ctx.openfigi, log });
@@ -146,7 +147,7 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts

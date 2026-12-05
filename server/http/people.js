@@ -57,6 +57,7 @@ function createPeoplePages(ctx) {
         const p = await people.person(cik);
         if (!p) return json ? res.status(404).json({ type: 'about:blank', title: 'Not found', status: 404, detail: 'No such person in the filings read so far' }) : common.notFound(req, res, 'Nobody with that SEC number has filed yet.');
         const canonical = `/p/${Number(p.cik)}-${p.slug}`;
+        if (ctx.dossiers) p.dossier = await ctx.dossiers.latest('person', p.id).catch(() => null);
         if (json) { pub(res); return res.json(p); }
         if (key !== canonical.slice(3)) return res.redirect(301, canonical);
         if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
