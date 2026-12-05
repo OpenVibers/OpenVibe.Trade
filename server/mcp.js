@@ -43,6 +43,7 @@ const TOOLS = [
         symbol: SYMBOL, member: { type: 'integer', minimum: 1 }, side: { type: 'string', enum: ['P', 'S'] }, chamber: { type: 'string', enum: ['house', 'senate'] }, sort: { type: 'string', enum: ['traded', 'filed'] }, limit: LIMIT(200, 50) }),
     tool('congress_members', 'Active members of Congress', 'The members of Congress (House and Senate) who reported the most trades in the last days (default 90): purchases, sales and the total range.', { days: { type: 'integer', minimum: 1, maximum: 730 }, chamber: { type: 'string', enum: ['house', 'senate'] } }),
     tool('congress_member', 'A member\'s trades', 'One member of the House or senator: every reported trade, their trades by company and their reports.', { id: { type: 'integer', minimum: 1 } }, ['id']),
+    tool('portfolio_leaderboard', 'Paper portfolio leaderboard', 'Paper portfolios (paper money: nothing bought or held) their owners chose to show, by return since they started: worth, positions, since.', { limit: LIMIT(200, 50) }),
     tool('news', 'News', 'News about the people and companies with fresh signals, as OpenVibe Exchange search found it (title, link, source, date), newest first.', { limit: LIMIT(200, 50) }),
 ];
 
@@ -84,6 +85,7 @@ function createTradeMcp(ctx) {
         game_item: async (a) => (ctx.gameMarkets ? ctx.gameMarkets.item(a.game, a.id, { range: a.range || '7d' }) : null),
         congress_trades: async (a) => ({ data: ctx.congress ? await ctx.congress.recent({ symbol: a.symbol || '', member: a.member || null, side: a.side || '', chamber: a.chamber || '', sort: a.sort || 'traded', limit: a.limit || 50 }) : [] }),
         congress_members: async (a) => ({ days: a.days || 90, data: ctx.congress ? await ctx.congress.members({ days: a.days || 90, limit: 50, chamber: a.chamber || '' }) : [] }),
+        portfolio_leaderboard: async (a) => ({ paper_money: true, data: ctx.portfolios ? await ctx.portfolios.leaderboard({ limit: a.limit || 50 }) : [] }),
         congress_member: async (a) => (ctx.congress ? ctx.congress.member(String(a.id)) : null),
         news: async (a) => ({ data: ctx.news ? await ctx.news.recent({ limit: a.limit || 50 }) : [] }),
     };

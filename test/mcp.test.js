@@ -38,7 +38,7 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.match(init.body.result.instructions, /Information only/);
         const list = await rpc('tools/list');
         const names = list.body.result.tools.map((x) => x.name);
-        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'funds', 'fund', 'fund_holders', 'game_market', 'game_item', 'congress_trades', 'congress_members', 'congress_member', 'news']);
+        assert.deepStrictEqual(names, ['find_people', 'person', 'insider_trades', 'signals', 'movers', 'company_insiders', 'quotes', 'quote', 'funds', 'fund', 'fund_holders', 'game_market', 'game_item', 'congress_trades', 'congress_members', 'congress_member', 'portfolio_leaderboard', 'news']);
         assert.ok(list.body.result.tools.every((x) => x.annotations.readOnlyHint === true && x.annotations.destructiveHint === false));
     });
 

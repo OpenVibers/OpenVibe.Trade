@@ -3,8 +3,9 @@
 /**
  * Account export and deletion → Trade (ADR-033; openvibe-sdk/account-data). What Trade holds about a person:
  *
- *   their own, deleted whole       watchlists (their items go with them, ON DELETE CASCADE), alert rules and the
- *                                  deliveries under them, and unsaved context drafts
+ *   their own, deleted whole       watchlists (their items go with them, ON DELETE CASCADE), paper portfolios (their
+ *                                  moves go with them), alert rules and the deliveries under them, and unsaved context
+ *                                  drafts
  *   contributed, made authorless   instruments and aliases they added, context revisions they wrote (the author
  *                                  column and their id in meta.authorship.authors), observations they recorded by hand
  *                                  (recorded_by is NOT NULL, so it becomes 'deleted'), and purges they ran
@@ -19,6 +20,7 @@ const anonymize = { anonymize: {} };
 
 const TABLES = [
     { table: 'trade_watchlists', subject: 'owner_subject', file: 'watchlists.json', columns: ['id', 'name', 'created_at', 'updated_at'] },
+    { table: 'trade_portfolios', subject: 'owner_subject', file: 'paper-portfolios.json', columns: ['id', 'name', 'cash_start', 'public', 'public_name', 'created_at', 'updated_at'] },
     // Deliveries reference their rule, so they go first.
     { table: 'trade_alert_deliveries', subject: 'owner_subject', file: 'alert-deliveries.json', columns: ['id', 'rule_id', 'trigger_kind', 'trigger_id', 'summary', 'created_at'] },
     { table: 'trade_alert_rules', subject: 'owner_subject', file: 'alert-rules.json', columns: ['id', 'instrument_id', 'kind', 'metric', 'operator', 'threshold', 'unit', 'currency', 'form_types', 'status', 'created_at', 'updated_at'] },
@@ -42,6 +44,9 @@ async function extraExport(db, subject) {
     const items = await db.many(`SELECT i.watchlist_id, i.instrument_id, i.note, i.added_at FROM trade_watchlist_items i
         JOIN trade_watchlists w ON w.id = i.watchlist_id WHERE w.owner_subject = $1 ORDER BY i.added_at DESC LIMIT 5000`, [subject]);
     if (items.length) files.push({ name: 'watchlist-items.json', content: items });
+    const moves = await db.many(`SELECT m.portfolio_id, m.instrument_id, m.quantity, m.price, m.price_as_of, m.source, m.created_at FROM trade_portfolio_moves m
+        JOIN trade_portfolios p ON p.id = m.portfolio_id WHERE p.owner_subject = $1 ORDER BY m.created_at DESC LIMIT 20000`, [subject]);
+    if (moves.length) files.push({ name: 'paper-portfolio-moves.json', content: moves });
     const obs = await db.many(`SELECT id, instrument_id, metric, value, unit, currency, period, observed_at, source_key, source_url, recorded_at
         FROM trade_market_observations WHERE recorded_by = $1 ORDER BY recorded_at DESC LIMIT 5000`, [subject]);
     if (obs.length) files.push({ name: 'observations.json', content: obs });

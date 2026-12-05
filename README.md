@@ -199,6 +199,15 @@ Trade shows only what a source stated:
   real-time prices) and Hypixel SkyBlock's bazaar, every 15 minutes, with hourly history for each game's 400 most traded
   items. Pages `/games`, `/games/<game>`, `/games/<game>/<id>-<name>`; API `/api/v1/games…`. Information only: nothing
   here sells game items for money. `TRADE_GAMES=off` stops it.
+- **Paper portfolios** (12-05; `domain/portfolios.js`, `http/portfolios.js`, migration `0018`): a signed-in person's
+  practice portfolios in paper dollars (start with $1,000 to $10M; $100,000 by default; ten each). Nothing is bought,
+  sold or held: a portfolio is its paper cash and its moves, each a quantity added or taken out at the latest quote
+  Trade shows (fresh within two hours for a coin or metal, five days for a stock), with that quote's time and source.
+  Valued at today's quotes: positions with average cost and gain, the gain kept on what was taken out, the return.
+  Private (personal pages, no-store, noindex; anyone else gets "not found") until its owner shows it on the leaderboard
+  under a name they choose; it ranks by return after a day. Pages `/portfolios`, `/portfolios/<id>`; forms add, take,
+  show, rename, delete (budgets `trade.portfolio.*`); API `/api/v1/portfolios/leaderboard`, `/api/v1/portfolios/<id>`
+  (a shown one); MCP `portfolio_leaderboard`. Account export carries portfolios and moves; deletion removes them.
 - **Congress** (12-04; `domain/congress.js`, `clients/house.js`, `clients/senate.js`, migration `0016`): members of the
   House and senators and the trades they report under the STOCK Act (within 45 days, amounts as ranges). The Clerk's
   yearly index and the Senate's eFD list (this year and the last, `TRADE_CONGRESS_YEARS`) are read every three hours,
