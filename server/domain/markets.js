@@ -96,9 +96,14 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         market_cap: n(r.market_cap), volume_24h: n(r.volume_24h), high_24h: n(r.high_24h), low_24h: n(r.low_24h), rank: r.rank, source: r.source, extra: r.extra || {},
         as_of: new Date(Number(r.as_of)).toISOString(), retrieved_at: new Date(Number(r.retrieved_at)).toISOString(),
     });
-    async function list({ kind = 'crypto', limit = 100 } = {}) {
+    /** The quotes of a kind: coins by rank, stocks by the dollars traded on their last day (sort: gainers, losers by the day's change). */
+    async function list({ kind = 'crypto', limit = 100, sort = '' } = {}) {
+        const order = sort === 'gainers' ? 'q.change_24h_pct DESC NULLS LAST' : sort === 'losers' ? 'q.change_24h_pct ASC NULLS LAST'
+            : kind === 'equity' ? 'q.volume_24h DESC NULLS LAST' : 'q.rank NULLS LAST, q.market_cap DESC NULLS LAST';
+        // Movers among stocks are the ones with real trading (a million dollars that day), so a thin stock's jump is not news.
+        const floor = kind === 'equity' && sort ? 'AND q.volume_24h >= 1000000 AND q.change_24h_pct IS NOT NULL' : '';
         const rows = await db.prepare(`SELECT q.*, i.symbol, i.name, i.kind FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id
-            WHERE i.kind = ? AND i.status = 'active' ORDER BY q.rank NULLS LAST, q.market_cap DESC NULLS LAST, i.name LIMIT ?`).all(kind, Math.min(250, limit));
+            WHERE i.kind = ? AND i.status = 'active' ${floor} ORDER BY ${order}, i.name LIMIT ?`).all(kind, Math.min(250, limit));
         return rows.map(view);
     }
     async function quote(instrumentId) { const r = await q.quoteOf.get(instrumentId); return r ? view(r) : null; }
@@ -107,9 +112,9 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         const rows = await db.prepare('SELECT at, price FROM trade_price_points WHERE instrument_id = ? AND at >= ? ORDER BY at').all(instrumentId, store.now() - span);
         return rows.map((r) => ({ at: Number(r.at), price: Number(r.price) }));
     }
-    /** A company's market quote by its SEC CIK (stocks, once a stock source is set), fresh within 3 days. */
+    /** A company's market quote by its SEC CIK (stocks, once a stock source is set), from the last five days (a long weekend). */
     async function quoteByCik(cik) {
-        const r = await db.prepare(`SELECT q.price, q.as_of, q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.cik = ? AND q.retrieved_at > ?`).get(cik, store.now() - 3 * DAY);
+        const r = await db.prepare(`SELECT q.price, q.as_of, q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.cik = ? AND q.as_of > ?`).get(cik, store.now() - 5 * DAY);
         return r ? { price: Number(r.price), on: new Date(Number(r.as_of)).toISOString().slice(0, 10), source: r.source } : null;
     }
     async function stats() {

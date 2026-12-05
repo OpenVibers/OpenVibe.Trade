@@ -176,7 +176,19 @@ Trade shows only what a source stated:
   Instruments are created the first time a source prices them (`svc:trade-markets`). Pages `/markets`, `/crypto`, a
   Price section with an inline SVG chart (1d/7d/30d/1y) on each priced instrument page; API `/api/v1/quotes?kind=`,
   `/api/v1/quotes/:symbol`, `/api/v1/history/:symbol?range=`. People's holdings are valued at a fresh market quote
-  when there is one. Stock prices wait for a stock price source with a key. `TRADE_MARKETS=off` stops it.
+  when there is one. `TRADE_MARKETS=off` stops it.
+- **Stock prices** (12-04; `domain/stocks.js`, `clients/stocks.js`, migration `0017`): each trading day's close for
+  every US stock Trade knows (its equity instruments from SEC's company list), from a provider behind one small
+  interface. Massive (massive.com, Polygon before) answers every stock's day in one call; its free Stocks Basic plan
+  has it at end of day (after midnight in New York), five calls a minute, two years back. Every 15 minutes up to
+  `TRADE_STOCKS_PER_TICK` (3) days are read, the newest finished day first, then back `TRADE_STOCKS_BACKFILL_DAYS`
+  (365): a weekend is never asked, a weekday with no prices is a closed market once two days old (before that it is
+  asked again an hour later). Each day is a price point per stock at its close; the quote only moves forward; the day's
+  and 7-day changes come from the points. The provider's `BRK.B` is Trade's `BRK-B`. Off without a key:
+  `TRADE_STOCKS_KEY`, or `TRADE_STOCKS_KEY_FILE` naming a file that holds it (the key goes in a header, never a URL).
+  Pages `/stocks` (the most traded, up and down the most, movers only with a million dollars traded), a Stocks section
+  on `/markets`, the Price section on each company page; API `/api/v1/quotes?kind=equity&sort=gainers|losers`; MCP
+  `quotes` with `kind: equity`. People's holdings are valued at the close. `TRADE_STOCKS=off` stops it.
 - **Funds** (12-04; `domain/funds.js`, `clients/openfigi.js`, migration `0014`): 37 well-known managers' quarterly 13F
   reports from EDGAR (Berkshire Hathaway, Bridgewater, ARK …), each as filed with one security's rows added together,
   what changed from the quarter before (new, added, cut, sold out), CUSIPs mapped to tickers by OpenFIGI. Pages
