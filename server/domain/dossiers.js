@@ -21,9 +21,9 @@ const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
 const EVERY_MS = 7 * DAY;
 // Dossiers written before this time are redone at once (12-05: rounded prices, then the guard).
-const REDO_BEFORE = Date.parse('2026-12-05T04:00:00Z');
+const REDO_BEFORE = Date.parse('2026-12-05T04:30:00Z');
 // Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05) redoes the dossiers once.
-const FORMAT = 'dossier-2';
+const FORMAT = 'dossier-3';
 const CODES = { P: 'bought on the market', S: 'sold on the market', A: 'was granted', M: 'exercised options for', F: 'gave up shares for tax on', G: 'gave as a gift', D: 'returned to the company', C: 'converted', X: 'exercised', J: 'other' };
 const KINDS = { P: 'purchase', S: 'sale', SP: 'partial sale', E: 'exchange' };
 const SIGNALS = { big_sale: 'a big sale', stake_sold: 'sold a large share of their stake', first_sale: 'a first sale in years', cluster_selling: 'insiders selling together', own_money_buy: 'a purchase with their own money' };
@@ -70,6 +70,13 @@ function withoutLeadDate(text) {
     let t = String(text || '').trim();
     for (let k = 0; k < 2; k++) t = t.replace(new RegExp(`^(?:on\\s+|as of\\s+)?(?:\\d{4}-\\d{2}-\\d{2}|(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?,? \\d{4})\\s*[:,\\-–]?\\s*`, 'i'), '');
     return t ? t[0].toUpperCase() + t.slice(1) : t;
+}
+/** "from 29,091,749 shares to 29,091,749 shares": a change to the same number is a miscopy, never a fact. */
+function changesToItself(text) {
+    for (const m of String(text || '').matchAll(/\bfrom\s+\$?(\d[\d,]*(?:\.\d+)?)[^\d]{0,24}?\bto\s+\$?(\d[\d,]*(?:\.\d+)?)/gi)) {
+        if (m[1].replace(/,/g, '') === m[2].replace(/,/g, '')) return true;
+    }
+    return false;
 }
 const surnameOf = (name) => String(name || '').replace(/,?\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i, '').trim().split(/\s+/).pop() || 'They';
 
@@ -168,6 +175,7 @@ function createDossiers({ store, ai = null, log = console }) {
             if (!text) continue;
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
             if (!grounded(text, cites.map(said).join('\n'))) { gaps.push(`Left out (a number its sources do not state): ${text.slice(0, 200)}`); continue; }
+            if (changesToItself(text)) { gaps.push(`Left out (a change to the same number): ${text.slice(0, 200)}`); continue; }
             const nums = new Set(amounts(text).filter((v) => v > 10));
             const date = f.date ? String(f.date).slice(0, 40) : null;
             if (facts.some((g) => g.date === date && g.sources.some((n) => cites.includes(n)) && [...nums].filter((v) => g.nums.has(v)).length >= Math.min(2, nums.size) && nums.size)) {
@@ -179,7 +187,7 @@ function createDossiers({ store, ai = null, log = console }) {
         for (const f of facts) delete f.nums;
         // The summary keeps the sentences whose amounts some source states.
         const summary = String(out.summary || '').trim().slice(0, 1500).split(/(?<=[.!?])\s+(?=[A-Z])/)
-            .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })
+            .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything) && !changesToItself(s)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })
             .join(' ').trim();
         if (!summary && !facts.length) return { made: false, reason: 'empty' };
         if (ADVICE_RE.test(summary) || facts.some((f) => ADVICE_RE.test(f.text))) {
