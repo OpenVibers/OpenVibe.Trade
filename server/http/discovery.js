@@ -9,6 +9,8 @@
  *                                          instrument (never the source's full text)
  *   GET /sitemap.xml                       sitemap index
  *   GET /sitemaps/pages.xml                the front page, /instruments and /filings (not /sources: it is noindex)
+ *   GET /sitemaps/people.xml               the people pages: insiders who filed in the last two years, members of
+ *                                          Congress with reported trades, the funds (12-05)
  *   GET /sitemaps/instruments.xml          INDEXABLE instrument pages only (the gate decides:
  *                                          person-reviewed context, no stale price); lastmod = the
  *                                          latest instrument, observation or document change
@@ -124,7 +126,7 @@ function createDiscovery(ctx) {
             '# instrument pages, feeds and sitemaps. Watchlists, alerts, the editor, sign-in and the API are',
             '# private or not for crawling. Pages decide their own indexability (meta robots / X-Robots-Tag).',
             '# Information only: nothing here is investment advice, and there is no trading here.',
-            sharedSeo.robotsTxt({ sitemaps: [abs('/sitemap.xml')], disallow: ['/watchlists', '/alerts', '/editor', '/resolve', '/auth/', '/api/', '/internal/'] }),
+            sharedSeo.robotsTxt({ sitemaps: [abs('/sitemap.xml')], disallow: ['/watchlists', '/alerts', '/editor', '/portfolios', '/resolve', '/auth/', '/api/', '/internal/'] }),
         ].join('\n');
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(body);
     });
@@ -196,6 +198,11 @@ function createDiscovery(ctx) {
     }
     const pageLastmod = (instrument, changes) => Math.max(instrument.updated_at || 0, instrument.context_published_at || 0, changes.get(instrument.id) || 0);
 
+    // The people sitemap's lastmod: the newest insider filing or Congress report (a day), or now when there is none.
+    async function peopleNewest() {
+        const r = await store.db.prepare('SELECT GREATEST((SELECT max(last_filed) FROM trade_people), (SELECT max(filed) FROM trade_congress_filings)) AS d').get();
+        return r && r.d ? `${r.d}T00:00:00.000Z` : new Date(store.now()).toISOString();
+    }
     define(router, 'get', '/sitemap.xml', 'sitemapIndex', async (_req, res) => {
         const [entries, changes] = await Promise.all([instrumentEntries(), pageChanges()]);
         const times = entries.filter(({ decision }) => decision.indexable).map(({ instrument }) => pageLastmod(instrument, changes)).filter(Boolean);
@@ -204,7 +211,28 @@ function createDiscovery(ctx) {
         xml(res, seo.sitemapIndex([
             { loc: abs('/sitemaps/pages.xml'), ...(pagesNewest ? { lastmod: new Date(Math.max(pagesNewest.first_seen_at, pagesNewest.published_at || 0)).toISOString() } : {}) },
             { loc: abs('/sitemaps/instruments.xml'), ...(newest ? { lastmod: newest } : {}) },
+            { loc: abs('/sitemaps/people.xml'), lastmod: await peopleNewest() },
         ]));
+    });
+
+    // The people pages (12-05): every insider who filed in the last two years (the newest first, at most 45,000), every
+    // member of Congress with a reported trade, every fund. Each is a public page the gate makes indexable.
+    define(router, 'get', '/sitemaps/people.xml', 'peopleSitemap', async (_req, res) => {
+        const since = new Date(store.now() - 730 * 86_400_000).toISOString().slice(0, 10);
+        const day = (d) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T00:00:00.000Z` : null);
+        const decide = (path) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: abs(path), wordCount: 300 }, { policy: { minWords: 0 } });
+        const [people, members, funds] = await Promise.all([
+            store.db.prepare(`SELECT cik, slug, last_filed FROM trade_people WHERE last_filed >= ? ORDER BY last_filed DESC LIMIT 45000`).all(since),
+            store.db.prepare(`SELECT m.id, m.slug, max(f.filed) AS filed FROM trade_congress_members m JOIN trade_congress_trades t ON t.member_id = m.id
+                JOIN trade_congress_filings f ON f.doc_id = t.doc_id GROUP BY m.id, m.slug ORDER BY filed DESC`).all(),
+            store.db.prepare('SELECT cik, slug, updated_at FROM trade_funds ORDER BY cik').all(),
+        ]);
+        const entries = [];
+        const add = (path, lastmod) => entries.push({ loc: abs(path), ...(lastmod ? { lastmod } : {}), decision: decide(path) });
+        for (const p of people) add(`/p/${Number(p.cik)}-${p.slug || 'person'}`, day(p.last_filed));
+        for (const m of members) add(`/congress/${Number(m.id)}-${m.slug || 'member'}`, day(m.filed));
+        for (const f of funds) add(`/f/${Number(f.cik)}-${f.slug}`, f.updated_at ? new Date(Number(f.updated_at)).toISOString() : null);
+        xml(res, seo.sitemap(entries).files[0]);
     });
 
     // The pages a person browses: the front page, every company and currency, the filings, and each reviewed market
