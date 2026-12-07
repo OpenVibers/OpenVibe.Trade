@@ -85,11 +85,26 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         return out;
     }
 
+    /** Every copy of a source whose terms do not let us keep one, a batch at a time so that nobody waits for it. → rows deleted */
+    async function forget(source, batch = 20_000) {
+        let n = 0, got;
+        do {
+            got = (await db.prepare(`DELETE FROM trade_price_points WHERE ctid = ANY(ARRAY(SELECT ctid FROM trade_price_points WHERE split_part(source, ':', 1) = ? LIMIT ${batch}))`).run(source)).changes || 0;
+            n += got;
+        } while (got === batch);
+        n += (await db.prepare(`DELETE FROM trade_quotes WHERE split_part(source, ':', 1) = ?`).run(source)).changes || 0;
+        n += (await db.prepare(`DELETE FROM trade_stock_days WHERE split_part(source, ':', 1) = ?`).run(source)).changes || 0;
+        if (n) log.warn(`[Trade] deleted ${n} rows from ${source}. ${ctx.rights.why(source, 'store')}`);
+        return n;
+    }
+
     /** Five-minute points for a day, then the hour's first point for a month, then the day's first; nothing longer than its source's terms allow. */
     async function compact() {
         const now = store.now();
         let expired = 0;
-        for (const { source } of await db.prepare(`SELECT DISTINCT split_part(source, ':', 1) AS source FROM trade_price_points`).all()) {
+        for (const { source } of await db.prepare(`SELECT DISTINCT split_part(source, ':', 1) AS source FROM trade_price_points UNION SELECT DISTINCT split_part(source, ':', 1) FROM trade_quotes`).all()) {
+            const known = ctx.rights.sourceOf(source);
+            if (known && known.uses.store === false && !ctx.rights.may(source, 'store')) { expired += await forget(source); continue; }   // a source nobody has read is hidden, not deleted
             const keep = ctx.rights.keepMs(source);
             if (keep > 0 && keep < Infinity) expired += (await db.prepare(`DELETE FROM trade_price_points WHERE split_part(source, ':', 1) = ? AND at < ?`).run(source, now - keep)).changes || 0;
         }
