@@ -148,8 +148,10 @@ const quiet = { log() {}, warn() {}, error() {} };
         assert.strictEqual(page.status, 200);
         assert.ok(page.text.includes('AI-written, not reviewed by a person'));
         const b = await t.ctx.briefs.latest(apple);
-        assert.ok(page.text.includes(`href="#${b.points[0].cites[0].id}"`), 'the citation links to the observation row');
-        const briefHtml = (page.text.match(/<section[^>]*class="[^"]*ai-brief[\s\S]*?<\/section>/) || page.text.match(/class="ai-brief[\s\S]*?<\/(article|section|div)>/) || [''])[0];
+        // The brief's words come from its own address into the page's place for them (test/record-pages.test.js).
+        const part = await t.get('/i/AAPL/brief?part=1');
+        assert.ok(part.text.includes(`href="#${b.points[0].cites[0].id}"`), 'the citation links to the observation row');
+        const briefHtml = (part.text.match(/<section[^>]*class="[^"]*ai-brief[\s\S]*?<\/section>/) || part.text.match(/class="ai-brief[\s\S]*?<\/(article|section|div)>/) || [''])[0];
         assert.ok(briefHtml.includes('class="cite"'), 'the brief was found on the page');
         assert.ok(!/<\/a><a (class="cite" )?href/.test(briefHtml), 'citations and sources are separated, never one run-on word');
         for (const c of b.points.flatMap((p) => p.cites)) assert.ok(page.text.includes(`id="${c.id}"`), `cited row ${c.id} is on the page`);
