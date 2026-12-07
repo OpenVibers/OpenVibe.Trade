@@ -309,17 +309,13 @@ async function createApp(opts = {}) {
     app.use(createPrivate(ctx));
     app.use(createEditor(ctx));
 
-    app.use(require('./http/people').createPeoplePages(ctx));
-    app.use(require('./http/markets').createMarketsPages(ctx));
-    app.use(require('./http/funds').createFundsPages(ctx));
-    app.use(require('./http/games').createGamesPages(ctx));
-    app.use(require('./http/congress').createCongressPages(ctx));
-    app.use(require('./http/portfolios').createPortfoliosPages(ctx));
     const pageRoutes = createPages(ctx);
     // The agent layer (openvibe-shared/agent-layer): /.well-known/agent.json and the Markdown twins of the
     // public pages. Mounted before the page routes but gated to twin requests only, so a browser keeps the
     // page's own render (signed in or out) and only a twin request reaches the agent layer. The manifest
     // path is matched exactly, so /.well-known/security.txt and the rest of /.well-known/ are untouched.
+    // Before every page router, not only createPages: /games/osrs/:item took /games/osrs/12203-ancient-mitre.md for an item and
+    // answered 404, 10,727 times on 2026-12-06 alone.
     const agentLayer = require('openvibe-shared/agent-layer');
     agentLayer.mount({ use: (mw) => app.use((req, res, next) => {
         const p = req.path || '';
@@ -331,6 +327,12 @@ async function createApp(opts = {}) {
         render: require('./agent-pages').createAgentPages({ router: pageRoutes }).renderPublicPage,
     });
 
+    app.use(require('./http/people').createPeoplePages(ctx));
+    app.use(require('./http/markets').createMarketsPages(ctx));
+    app.use(require('./http/funds').createFundsPages(ctx));
+    app.use(require('./http/games').createGamesPages(ctx));
+    app.use(require('./http/congress').createCongressPages(ctx));
+    app.use(require('./http/portfolios').createPortfoliosPages(ctx));
     app.use(require('./link-header').linkHeader());   // SEO-24: the head's twin and llms.txt links, as a Link: header
     app.use(pageRoutes);
     app.use(function pageNotFound(req, res) { ctx.common.notFound(req, res); });
