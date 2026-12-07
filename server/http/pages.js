@@ -250,6 +250,27 @@ function createPages(ctx) {
         });
     });
 
+    // The AI brief on its own page: public, and noindex because nobody reviewed it. ?part=1 is the section alone, which the
+    // company's page puts in its place for a reader (robots.txt keeps crawlers out of that one).
+    define(router, 'get', '/i/:symbol/brief', 'showBrief', async (req, res) => {
+        const instrument = await instruments.bySymbol(req.params.symbol);
+        const brief = instrument ? await ctx.briefs.latest(instrument) : null;
+        if (!brief) return common.notFound(req, res, 'There is no AI brief for this instrument yet.');
+        const total = await documents.count(instrument);
+        const d = { brief, briefs: { canAsk: ctx.briefs.enabled }, hasDocuments: total > 0 };
+        const canonical = urls.abs(`${urls.path.instrument(instrument)}/brief`);
+        const decision = seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, authorship: { mode: 'ai', reviewed: false } }, { policy: { minWords: 0 } });
+        if (req.query.part !== undefined) {
+            common.cacheFor(req, res);
+            return res.set('X-Robots-Tag', decision.robots).type('html').send(String(views.briefSection(instrument, d, { hasDocuments: total > 0 })));
+        }
+        return common.page(req, res, {
+            title: `${instrument.symbol}: AI brief`, canonical, decision,
+            description: `A short brief on ${instrument.name} (${instrument.symbol}) written by OpenVibe.AI from its filings and figures, each point linked to the row it rests on. Not reviewed by a person.`,
+            body: views.briefPage(instrument, d),
+        });
+    });
+
     // A reader asks for the AI brief (domain/briefs.js): a form post from Trade's own page only, five per address in ten
     // minutes, within the site's hourly budget. SEC's numbers are read first when this company's never were.
     const briefLimit = rateLimit({ windowMs: 10 * 60_000, max: 5, standardHeaders: true, legacyHeaders: false });

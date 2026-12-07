@@ -386,9 +386,9 @@ ${raw(more)}
 }
 
 /** The AI brief: labelled, its points linked to the rows they cite, and how to get one when there is none. */
-function briefSection(instrument, d, { hasDocuments = false } = {}) {
+function briefSection(instrument, d, { hasDocuments = false, page = '' } = {}) {
     const b = d.brief;
-    const anchor = (c) => `#${c.id}`;
+    const anchor = (c) => `${page}#${c.id}`;   // `page`: the company's page, when the brief stands on its own
     const ask = d.briefs && d.briefs.canAsk ? html`<form method="post" action="/i/${encodeURIComponent(instrument.symbol)}/brief" class="inline-form">
   <button type="submit">${b ? 'Check for a newer brief' : 'Write an AI brief'}</button></form>` : '';
     if (!b) {
@@ -402,8 +402,33 @@ ${b.summary ? html`<p>${b.summary}</p>` : ''}
 ${b.points.length ? html`<ul>${b.points.map((p) => html`<li>${p.text} ${p.cites.map((c, n) => html`<a class="cite" href="${anchor(c)}" title="${c.kind === 'document' ? 'The filing this rests on' : 'The figure this rests on'}">[${n + 1}]</a>`)}</li>`)}</ul>` : ''}
 <p class="muted">${b.disclaimer} Written ${when(b.created_at)}${b.as_of ? html` from figures and filings up to ${when(b.as_of)}` : ''}${b.model ? html` (${b.model})` : ''}.</p>
 ${b.gaps.length ? html`<details><summary>What the sources did not support</summary><ul>${b.gaps.map((g) => html`<li>${g}</li>`)}</ul></details>` : ''}
-${hasDocuments ? html`<p class="muted">It rests on the <a href="#docs-h">filings on this page</a> and the figures above; each point links to the row it cites.</p>` : ''}
+${hasDocuments ? html`<p class="muted">It rests on the <a href="${page}#docs-h">filings</a> and figures ${page ? 'on the company\'s page' : 'on this page'}; each point links to the row it cites.</p>` : ''}
 ${ask}</section>`;
+}
+
+/**
+ * Where the AI brief goes on a company's page. Its text is not in the page: nobody reviewed it, and what nobody reviewed is not
+ * for search engines (domain/indexing.js), while the filings and figures around it are. It has its own page (/i/:symbol/brief,
+ * noindex), and a reader's browser puts it here from there; robots.txt keeps crawlers from that one request. Without
+ * JavaScript it is a link. The box is as tall as the text will be, so nothing moves when it arrives.
+ */
+function briefPlace(instrument, d) {
+    const b = d.brief;
+    if (!b) return briefSection(instrument, d);
+    const href = `/i/${encodeURIComponent(instrument.symbol)}/brief`;
+    const chars = String(b.summary || '').length + b.points.reduce((n, p) => n + p.text.length + 60, 0);
+    return html`<section aria-labelledby="ai-brief-h" id="ai-brief" class="ai-brief is-coming" data-brief="${href}?part=1" style="--chars:${Math.min(6000, chars)}"><h2 id="ai-brief-h">AI brief <span class="badge">OpenVibe.AI desk — AI-written, not reviewed by a person</span></h2>
+<p><a rel="nofollow" href="${href}">Read the AI brief on ${instrument.symbol}</a></p></section>
+${raw(`<script>(function(){var el=document.querySelector('[data-brief]');if(!el||!window.fetch)return;fetch(el.getAttribute('data-brief'),{credentials:'same-origin'}).then(function(r){return r.ok?r.text():Promise.reject()}).then(function(t){var d=document.createElement('template');d.innerHTML=t;var s=d.content.querySelector('#ai-brief');if(s&&el.isConnected){el.replaceWith(s);if(location.hash==='#ai-brief')s.scrollIntoView()}}).catch(function(){el.classList.remove('is-coming')})})()</script>`)}`;
+}
+
+/** The brief on its own page: the same words, its citations leading to the company's page. */
+function briefPage(instrument, d) {
+    const page = `/i/${encodeURIComponent(instrument.symbol)}`;
+    return html`${raw(breadcrumbsHtml([{ name: 'Instruments', url: '/' }, { name: instrument.symbol, url: page }, { name: 'AI brief' }]))}
+<h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
+${briefSection(instrument, d, { hasDocuments: d.hasDocuments, page })}
+<p><a href="${page}">Every figure and filing for ${instrument.symbol}</a></p>`;
 }
 
 function instrumentPage(d) {
@@ -415,7 +440,7 @@ function instrumentPage(d) {
 <h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
 <p class="meta">${meta}${other.length ? html` · also ${other.map((a) => a.value).join(', ')}` : ''}${instrument.status !== 'active' ? html` · <span class="badge stale">archived</span>` : ''}</p>
 ${notice(d.notice)}
-${briefSection(instrument, d, { hasDocuments: documents.length > 0 })}
+${briefPlace(instrument, d)}
 <section aria-labelledby="obs-h"><h2 id="obs-h" class="obs-h">Observations</h2>
 <p class="obs-intro">Each value as the source stated it, with when it was true and where it came from.</p>
 <p class="obs-free"><strong>Free, always.</strong> No paid tier, no card, no trial.</p>
@@ -638,4 +663,4 @@ const observationStyles = `
 @media (min-width: 700px) { .obs-item { padding: 11px 14px 8px; } .obs-value { font-size: 1.6rem; } }
 `;
 
-module.exports = { observationStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };
+module.exports = { observationStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, briefSection, briefPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };

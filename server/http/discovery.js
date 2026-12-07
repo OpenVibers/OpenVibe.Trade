@@ -11,6 +11,7 @@
  *   GET /sitemaps/pages.xml                the front page, /instruments and /filings (not /sources: it is noindex)
  *   GET /sitemaps/people.xml               the people pages: insiders who filed in the last two years, members of
  *                                          Congress with reported trades, the funds (12-05)
+ *   GET /sitemaps/games.xml                the game items that traded in the last day
  *   GET /sitemaps/instruments.xml          INDEXABLE instrument pages only (the gate decides:
  *                                          person-reviewed context, no stale price); lastmod = the
  *                                          latest instrument, observation or document change
@@ -91,9 +92,13 @@ function createDiscovery(ctx) {
     // Every index candidate and its gate decision, for the sitemaps and /llms-full.txt: built INSTRUMENTS_PARALLEL at a
     // time, once for concurrent readers, reused for config.sitemapTtlMs. All at once, each crawler fetch of
     // /sitemap.xml weighed every candidate (a few queries each), and the SEC list keeps growing.
-    const instrumentEntries = shared(async () => mapLimit(await instruments.indexCandidates(), INSTRUMENTS_PARALLEL, async (i) => ({
-        instrument: i, decision: await indexing.decide(i),
-    })), Number(config.sitemapTtlMs) || 0, store.now);
+    const instrumentEntries = shared(async () => {
+        const withText = (await instruments.indexCandidates()).filter((i) => i.context_published_revision);
+        return mapLimit(withText, INSTRUMENTS_PARALLEL, async (i) => ({ instrument: i, decision: await indexing.decide(i) }));
+    }, Number(config.sitemapTtlMs) || 0, store.now);
+    // And the pages of records (no text of ours; indexing.js), about 4,800 companies and currencies, read in one query.
+    const recordEntries = shared(() => indexing.records(), Number(config.sitemapTtlMs) || 0, store.now);
+    const allEntries = async () => (await Promise.all([instrumentEntries(), recordEntries()])).flat().sort((a, b) => (a.instrument.symbol < b.instrument.symbol ? -1 : 1));
 
     function feedItem(d, instrument) {
         const url = urls.documentAnchor(instrument, d);
@@ -126,7 +131,7 @@ function createDiscovery(ctx) {
             '# instrument pages, feeds and sitemaps. Watchlists, alerts, the editor, sign-in and the API are',
             '# private or not for crawling. Pages decide their own indexability (meta robots / X-Robots-Tag).',
             '# Information only: nothing here is investment advice, and there is no trading here.',
-            sharedSeo.robotsTxt({ sitemaps: [abs('/sitemap.xml')], disallow: ['/watchlists', '/alerts', '/editor', '/portfolios', '/resolve', '/auth/', '/api/', '/internal/'] }),
+            sharedSeo.robotsTxt({ sitemaps: [abs('/sitemap.xml')], disallow: ['/watchlists', '/alerts', '/editor', '/portfolios', '/resolve', '/auth/', '/api/', '/internal/', '/i/*/brief?part'] }),
         ].join('\n');
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(body);
     });
@@ -203,8 +208,18 @@ function createDiscovery(ctx) {
         const r = await store.db.prepare('SELECT GREATEST((SELECT max(last_filed) FROM trade_people), (SELECT max(filed) FROM trade_congress_filings)) AS d').get();
         return r && r.d ? `${r.d}T00:00:00.000Z` : new Date(store.now()).toISOString();
     }
+    // The game markets' item pages: the ones that traded in the last day, the most traded first. Their price moves by the hour;
+    // the date is the day's, so a crawler is not told that every item changed since its last visit an hour ago.
+    const dayStart = (ms) => new Date(Math.floor(ms / 86_400_000) * 86_400_000).toISOString();
+    const gameItems = shared(() => store.db.prepare(`SELECT i.game, i.item_id, i.slug, l.as_of FROM trade_game_items i JOIN trade_game_latest l ON l.game = i.game AND l.item_id = i.item_id
+        WHERE l.volume_24h > 0 AND l.as_of IS NOT NULL ORDER BY l.value_24h DESC NULLS LAST, i.game, i.item_id LIMIT 45000`).all(), Number(config.sitemapTtlMs) || 0, store.now);
+    define(router, 'get', '/sitemaps/games.xml', 'gamesSitemap', async (_req, res) => {
+        const entries = (await gameItems()).map((g) => { const loc = abs(`/games/${g.game}/${encodeURIComponent(g.item_id)}-${g.slug}`); return { loc, lastmod: dayStart(Number(g.as_of)), decision: listing(loc) }; });
+        xml(res, seo.sitemap(entries).files[0]);
+    });
+
     define(router, 'get', '/sitemap.xml', 'sitemapIndex', async (_req, res) => {
-        const [entries, changes] = await Promise.all([instrumentEntries(), pageChanges()]);
+        const [entries, changes, games] = await Promise.all([allEntries(), pageChanges(), gameItems()]);
         const times = entries.filter(({ decision }) => decision.indexable).map(({ instrument }) => pageLastmod(instrument, changes)).filter(Boolean);
         const newest = times.length ? new Date(Math.max(...times)).toISOString() : null;
         const pagesNewest = (await documents.recent(1))[0];
@@ -212,6 +227,7 @@ function createDiscovery(ctx) {
             { loc: abs('/sitemaps/pages.xml'), ...(pagesNewest ? { lastmod: new Date(Math.max(pagesNewest.first_seen_at, pagesNewest.published_at || 0)).toISOString() } : {}) },
             { loc: abs('/sitemaps/instruments.xml'), ...(newest ? { lastmod: newest } : {}) },
             { loc: abs('/sitemaps/people.xml'), lastmod: await peopleNewest() },
+            ...(games.length ? [{ loc: abs('/sitemaps/games.xml'), lastmod: dayStart(Math.max(...games.map((g) => Number(g.as_of) || 0))) }] : []),
         ]));
     });
 
@@ -252,8 +268,7 @@ function createDiscovery(ctx) {
     });
 
     define(router, 'get', '/sitemaps/instruments.xml', 'instrumentSitemap', async (_req, res) => {
-        // Without a published context an instrument page is noindex (indexing.js), so only the candidates are weighed.
-        const [weighed, changes] = await Promise.all([instrumentEntries(), pageChanges()]);
+        const [weighed, changes] = await Promise.all([allEntries(), pageChanges()]);
         const entries = weighed.map(({ instrument: i, decision }) => ({
             loc: urls.instrument(i),
             ...(pageLastmod(i, changes) ? { lastmod: new Date(pageLastmod(i, changes)).toISOString() } : {}),
