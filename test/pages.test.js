@@ -5,6 +5,7 @@
  * endpoints answer; the historical marketplace branch is recorded as an open question, not built.
  */
 const assert = require('assert');
+const { mayHaveTwin } = require('openvibe-shared/agent-layer');
 
 function assertSitemapLastmods(xml, tag = 'url') {
     const entries = [...xml.matchAll(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'g'))];
@@ -98,8 +99,10 @@ const WORDS = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
         assert.ok(own.length > 5, String(own.length));
         for (const [, url, html] of own) {
             const p = new URL(url).pathname;
-            assert.ok(p.endsWith('.md') || /\.[a-z0-9]+$/.test(p) || p.startsWith('/api/') || html, `${url} is a twin, a file or marked (HTML)`);
+            // An endpoint (/api/, /mcp) has no twin: the agent layer's own list says which (openvibe-shared 4.370.2).
+            assert.ok(p.endsWith('.md') || /\.[a-z0-9]+$/.test(p) || !mayHaveTwin(p) || html, `${url} is a twin, a file, an endpoint or marked (HTML)`);
         }
+        assert.ok(llms.includes('[MCP for agents](https://openvibe.trade/mcp)'), 'agents are sent to the endpoint; /mcp.md was a 404');
     });
 
     await check('resolve: one match redirects to the canonical page; a miss says no guess was made', async () => {
