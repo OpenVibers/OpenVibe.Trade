@@ -4,6 +4,7 @@
  * personal use only and gave them, and CoinGecko's prices, out in its API. What this proves, with the real terms:
  *   - a source that may not be shown is on no page, in no API answer and in no tool, even with its rows still in the database, and is not read;
  *   - stocks are TradingView's own frames with its name beside them, and the page may load them;
+ *   - what may not be kept is deleted;
  *   - CoinGecko is shown with the credit it asks for, kept for a day, and not passed on; the answer says why;
  *   - Hypixel's market is shown and not passed on; the RuneScape Wiki's is both;
  *   - a new client for a source nobody has read fails here.
@@ -78,8 +79,23 @@ const DAY = 86_400_000;
         assert.strictEqual((await t.get('/api/v1/quotes/BTC-USD')).status, 404);
         assert.deepStrictEqual((await t.get('/api/v1/history/BTC-USD?range=all')).json().points, []);
         assert.strictEqual((await db.prepare('SELECT count(*)::int AS n FROM trade_price_points WHERE instrument_id = ?').get(btc.id)).n, 2);
-        assert.strictEqual((await t.ctx.markets.compact()).expired, 1, 'the price of three days ago is deleted');
+        await t.ctx.markets.compact();
+        assert.strictEqual((await db.prepare('SELECT count(*)::int AS n FROM trade_price_points WHERE instrument_id = ?').get(btc.id)).n, 1, 'the price of three days ago is deleted');
         assert.strictEqual((await t.ctx.markets.quote(btc.id)).price, 54321);
+    });
+
+    await check('what we may not keep is deleted, a batch at a time; a source nobody has read is only hidden', async () => {
+        await put(apple, 11, 'massive', 2 * DAY);
+        await put(apple, 12, 'massive', DAY);
+        const other = await t.instrument({ symbol: 'OTHR', name: 'Other Corp.', cik: '77' });
+        await put(other, 5, 'never-read');
+        const left = async (source) => Number((await db.prepare('SELECT (SELECT count(*) FROM trade_price_points WHERE source = ?) + (SELECT count(*) FROM trade_quotes WHERE source = ?) AS n').get(source, source)).n);
+        assert.ok(await left('massive') >= 3);
+        await t.ctx.markets.compact();
+        assert.deepStrictEqual([await left('massive'), await left('never-read')], [0, 2]);
+        assert.ok(said.some((x) => /deleted \d+ rows from massive.*personal, non-business/.test(x)), 'with the reason in the log');
+        assert.ok(!(await t.get('/i/OTHR')).text.includes('$5.00'), 'hidden all the same');
+        assert.strictEqual((await t.ctx.markets.quote(btc.id)).price, 54321, 'and nothing else is touched');
     });
 
     await check('a paper portfolio takes a coin and says why it takes no stock', async () => {
