@@ -4,6 +4,11 @@
  * instrument page with its chart. Every price says where it came from and when. Charts are inline SVG (no script).
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
+const rights = require('openvibe-sdk/data-rights');
+const tradingview = require('./tradingview');
+
+/** The words and link a source wants beside its data (openvibe-sdk/data-rights). */
+const creditLine = (id) => { const c = rights.credit(id); return c ? html`<a href="${c.href}" rel="noopener">${c.text}</a>` : ''; };
 
 const money = (v, { cents = true } = {}) => {
     if (v == null || !Number.isFinite(Number(v))) return '–';
@@ -51,9 +56,16 @@ function stocksTable(list) {
 <tbody>${list.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol}</small></td>
 <td class="num" data-label="Close">${money(x.price)}</td><td class="num" data-label="Day">${change(x.change_24h_pct)}</td><td class="num" data-label="7 d">${change(x.change_7d_pct)}</td><td class="num" data-label="Traded">${money(x.volume_24h, { cents: false })}</td></tr>`)}</tbody></table></div>`;
 }
-const stockWords = (s) => (s && s.on ? (s.newest ? `Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${s.newest}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : 'Stock prices come when a stock price source is set up.');
+const stockWords = (s) => (s && s.on ? (s.newest ? `Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${s.newest}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
 
 function stocksPage({ list, gainers, losers, stocks }) {
+    // Without a source whose terms let us show its closes: TradingView's own list, and what Trade knows itself about the companies.
+    if (!list.length) return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Markets', url: '/markets' }, { name: 'Stocks' }]))}
+<h1>Stocks</h1>
+<p class="lede">What trades the most on the US exchanges today, and what moves the most. Information only; not investment advice.</p>
+${tradingview.hotlists()}
+<section aria-labelledby="st-more"><h2 id="st-more">What the people inside are doing</h2>
+<ul class="tr-chips"><li><a href="/insiders">Insider trades</a></li><li><a href="/signals">Signals</a></li><li><a href="/funds">Famous funds</a></li><li><a href="/congress">Congress</a></li><li><a href="/instruments">Every company</a></li></ul></section>`;
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Markets', url: '/markets' }, { name: 'Stocks' }]))}
 <h1>Stocks</h1>
 <p class="lede">US stocks at their last close, the most traded first. ${stockWords(stocks)} Information only; not investment advice.</p>
@@ -67,10 +79,10 @@ function marketsPage({ crypto, metals, movers, stats, equities = [], stocks = nu
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Markets' }]))}
 <h1>Markets</h1>
 <p class="lede">Crypto, gold and silver as their sources price them, every few minutes, and the people moving stocks. Information only; not investment advice.</p>
-${newest ? html`<p class="muted">Crypto, gold and silver read ${when(newest)} from CoinGecko. ${stockWords(stocks)}</p>` : ''}
+${newest ? html`<p class="muted">Crypto, gold and silver read ${when(newest)}. ${creditLine('coingecko')}. ${stockWords(stocks)}</p>` : ''}
 <section aria-labelledby="mk-metals"><h2 id="mk-metals">Gold and silver</h2>
 ${metals.length ? html`<ul class="mk-cards">${metals.map((m) => html`<li><a href="/i/${encodeURIComponent(m.symbol)}"><strong>${m.name}</strong><span class="mk-big">${money(m.price)}</span>${change(m.change_24h_pct)}</a><small>${m.extra.note || ''}</small></li>`)}</ul>` : html`<p class="empty">Not read yet.</p>`}</section>
-${equities.length ? html`<section aria-labelledby="mk-stocks"><h2 id="mk-stocks">Stocks, the most traded</h2>${stocksTable(equities)}<p><a href="/stocks">Stocks: the most traded, up and down the most</a></p></section>` : ''}
+${equities.length ? html`<section aria-labelledby="mk-stocks"><h2 id="mk-stocks">Stocks, the most traded</h2>${stocksTable(equities)}<p><a href="/stocks">Stocks: the most traded, up and down the most</a></p></section>` : html`<section aria-labelledby="mk-stocks"><h2 id="mk-stocks">Stocks</h2>${tradingview.hotlists()}</section>`}
 <section aria-labelledby="mk-crypto"><h2 id="mk-crypto">Crypto by market cap</h2>${quotesTable(crypto.slice(0, 15))}<p><a href="/crypto">All ${crypto.length} coins</a></p></section>
 ${movers && movers.length ? html`<section aria-labelledby="mk-people"><h2 id="mk-people">Insiders selling the most this month</h2><ol class="pp-movers">${movers.map((m) => html`<li><a href="/p/${Number(m.person.cik)}-${m.person.slug}">${m.person.name}</a> <span>${m.symbol || ''}</span> <strong>${money(m.value_usd, { cents: false })}</strong></li>`)}</ol><p><a href="/people">People</a> · <a href="/signals">Signals</a> · <a href="/funds">Funds</a> · <a href="/games">Game economies</a> · <a href="/congress">Congress</a> · <a href="/portfolios">Paper portfolios</a></p></section>` : ''}`;
 }
@@ -80,25 +92,27 @@ function cryptoPage({ list }) {
 <h1>Crypto by market cap</h1>
 <p class="lede">The largest coins as CoinGecko prices them, every few minutes. Information only; not investment advice.</p>
 ${quotesTable(list)}
-<p>As JSON: <a href="/api/v1/quotes?kind=crypto">/api/v1/quotes?kind=crypto</a></p>`;
+<p class="muted">${creditLine('coingecko')}</p>
+${rights.may('coingecko', 'pass_on') ? html`<p>As JSON: <a href="/api/v1/quotes?kind=crypto">/api/v1/quotes?kind=crypto</a></p>` : ''}`;
 }
 
 /** The instrument page's price section: the quote, where it came from, the chart and its range. */
-function priceSection({ quote, points, range, symbol }) {
-    if (!quote) return '';
+function priceSection({ quote, points, range, symbol, kind = null, keepMs = Infinity }) {
+    if (!quote) return kind === 'equity' ? html`<section aria-labelledby="price-h" class="mk-price"><h2 id="price-h">Price</h2>${tradingview.priceOf(symbol)}</section>` : '';
     const e = quote.extra || {};
+    // A source whose terms let us keep a day of its prices: our chart is that day, and the month is TradingView's.
+    const longRun = keepMs >= 7 * 86_400_000;
     return html`<section aria-labelledby="price-h" class="mk-price"><h2 id="price-h">Price</h2>
 <p class="mk-now"><span class="mk-big">${money(quote.price)}</span> ${change(quote.change_24h_pct)} <small>${e.day ? 'on the day' : '24 h'}</small> ${quote.change_7d_pct != null ? html`${change(quote.change_7d_pct)} <small>7 d</small>` : ''}</p>
-<p class="muted">As of ${when(quote.as_of)}, read from ${SOURCES[quote.source.split(':')[0]] || quote.source}${e.note ? `, ${e.note}` : ''}.</p>
-${rangeTabs(`/i/${encodeURIComponent(symbol)}`, range)}${raw(String(chart(points, { label: `${symbol} price` })))}
+<p class="muted">As of ${when(quote.as_of)}, ${creditLine(quote.source) || html`read from ${SOURCES[quote.source.split(':')[0]] || quote.source}`}${e.note ? `, ${e.note}` : ''}.</p>
+${longRun ? html`${rangeTabs(`/i/${encodeURIComponent(symbol)}`, range)}${raw(String(chart(points, { label: `${symbol} price` })))}` : html`${raw(String(chart(points, { label: `${symbol} price, the last day` })))}${!quote.rank || quote.rank <= 50 ? tradingview.priceOf(symbol, quote.kind) : ''}`}
 <dl class="mk-facts">${quote.market_cap != null ? html`<dt>Market cap</dt><dd>${money(quote.market_cap)}</dd>` : ''}${quote.volume_24h != null ? html`<dt>Volume, 24 h</dt><dd>${money(quote.volume_24h)}</dd>` : ''}${quote.high_24h != null ? html`<dt>${e.day ? 'Day\'s range' : '24 h range'}</dt><dd>${money(quote.low_24h)} – ${money(quote.high_24h)}</dd>` : ''}${e.open != null ? html`<dt>Open</dt><dd>${money(e.open)}</dd>` : ''}${e.shares_volume != null ? html`<dt>Shares traded</dt><dd>${Number(e.shares_volume).toLocaleString('en-US', { maximumFractionDigits: 0 })}</dd>` : ''}${e.ath ? html`<dt>All-time high</dt><dd>${money(e.ath)}${e.ath_date ? ` (${String(e.ath_date).slice(0, 10)})` : ''}</dd>` : ''}${e.circulating_supply ? html`<dt>In circulation</dt><dd>${Number(e.circulating_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}${e.max_supply ? ` of ${Number(e.max_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}</dd>` : ''}${quote.rank ? html`<dt>Rank by market cap</dt><dd>${quote.rank}</dd>` : ''}</dl>
-<p class="muted">History: <a href="/api/v1/history/${encodeURIComponent(symbol)}?range=${range}">/api/v1/history/${symbol}?range=${range}</a></p></section>`;
+${rights.may(quote.source, 'pass_on') ? html`<p class="muted">History: <a href="/api/v1/history/${encodeURIComponent(symbol)}?range=${range}">/api/v1/history/${symbol}?range=${range}</a></p>` : ''}</section>`;
 }
 
 const SOURCES = { coingecko: 'CoinGecko', massive: 'Massive, the day\'s close' };
 
-const STYLES = `
-.mk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:0 1.2rem}.mk-two>section{min-width:0}
+const STYLES = `${tradingview.STYLES}.mk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:0 1.2rem}.mk-two>section{min-width:0}
 .mk-up{color:#30a46c;font-variant-numeric:tabular-nums}.mk-down{color:#e5484d;font-variant-numeric:tabular-nums}.mk-flat{color:var(--muted,#6b7280)}
 .mk-big{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin-right:.4rem}.mk-now{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .6rem;margin:.2rem 0}
 .mk-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
@@ -109,4 +123,4 @@ const STYLES = `
 .mk-table td:nth-child(2) small{color:var(--muted,#6b7280)}
 `;
 
-module.exports = { marketsPage, cryptoPage, stocksPage, priceSection, chart, money, STYLES };
+module.exports = { creditLine, marketsPage, cryptoPage, stocksPage, priceSection, chart, money, STYLES };

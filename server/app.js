@@ -110,11 +110,17 @@ async function createApp(opts = {}) {
     ctx.edgar = opts.edgar || require('./clients/edgar').createEdgar({ config, fetchImpl });
     // Markets (12-04): quotes and history (crypto, gold, silver; stocks once a source is set). People value holdings
     // at a market quote when there is a fresh one.
+    // What each source's terms allow (openvibe-sdk/data-rights, 2026-12-07: stock closes from a plan for personal use only were shown here and given out
+    // by the API). Every read of a price asks: `show` for pages, `pass_on` for the API and the tools for agents.
+    ctx.rights = opts.rights || require('openvibe-sdk/data-rights');
     ctx.coingecko = opts.coingecko || require('./clients/coingecko').createCoinGecko({ config, fetchImpl });
     ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
     ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
-    // Stock prices (domain/stocks.js): off without a provider key.
+    // Stock prices (domain/stocks.js): off without a provider key, and off while its terms do not let us keep and show them.
     ctx.stockSource = opts.stocks !== undefined ? opts.stocks : (config.stocks && config.stocks.enabled ? require('./clients/stocks').createStocks({ config, fetchImpl }) : null);
+    for (const use of ctx.stockSource ? ['store', 'show'] : []) {
+        if (ctx.stockSource && !ctx.rights.may(ctx.stockSource.provider, use)) { log.warn(`[Trade] stock prices are off. ${ctx.rights.why(ctx.stockSource.provider, use)}`); ctx.stockSource = null; }
+    }
     ctx.stocks = require('./domain/stocks').createStocks({ store, stocks: ctx.stockSource, log, backfillDays: config.stocks ? config.stocks.backfillDays : 365 });
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
     // News (12-04): what Exchange's search finds about the people and companies with fresh signals.
@@ -203,7 +209,8 @@ async function createApp(opts = {}) {
                 // openvibe.events: release notifications (release-watch's EventSource, openvibe-shared 1.17).
                 // The navbar's Messages count asks Chat (openvibe-shared 4.130.0).
                 connectSrc: ["'self'", 'https://openvibe.chat', 'https://openvibe.network', 'https://openvibe.events', 'https://cloudflareinsights.com'],
-                frameSrc: ["'self'", 'https://openvibe.network'],
+                // TradingView's own charts for stocks (render/tradingview.js): their frame, their numbers, their name.
+                frameSrc: ["'self'", 'https://openvibe.network', 'https://www.tradingview-widget.com'],
                 frameAncestors: ["'self'"],
                 objectSrc: ["'none'"],
                 baseUri: ["'self'"],

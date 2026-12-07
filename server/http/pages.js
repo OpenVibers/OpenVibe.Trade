@@ -240,9 +240,9 @@ function createPages(ctx) {
                 congress: ctx.congress && instrument.symbol ? await ctx.congress.symbol(instrument.symbol, { limit: 12 }).catch(() => []) : [],
                 price: await (async () => {
                     const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
-                    if (!quote) return null;
-                    const range = ['1d', '7d', '30d', '1y'].includes(req.query.range) ? req.query.range : '7d';
-                    return { quote, range, symbol: instrument.symbol, points: await ctx.markets.history(instrument.id, range) };
+                    if (!quote) return instrument.kind === 'equity' ? { quote: null, symbol: instrument.symbol, kind: 'equity' } : null;
+                    const range = ctx.rights.keepMs(quote.source) < 7 * 86_400_000 ? '1d' : ['1d', '7d', '30d', '1y'].includes(req.query.range) ? req.query.range : '7d';
+                    return { quote, range, keepMs: ctx.rights.keepMs(quote.source), symbol: instrument.symbol, points: await ctx.markets.history(instrument.id, range) };
                 })(),
                 briefs: { canAsk: ctx.briefs.enabled && Boolean(instrument.cik || data.observations.length || total) },
                 viewer, watchlists: signedIn ? await watchlists.forOwner(viewer.subject) : [], csrf: common.csrf(req), loginHref: common.loginHref(req), limits: config.limits,

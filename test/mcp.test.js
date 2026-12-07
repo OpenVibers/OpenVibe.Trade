@@ -15,7 +15,7 @@ const filing = (acc, owner, issuer, rows) => ({
 });
 
 (async () => {
-    const t = await boot({ log: quiet });
+    const t = await boot({ log: quiet, rights: require('./helpers/rights').agreedWith('test-feed') });
     const rpc = async (method, params = {}, id = 1) => {
         const r = await fetch(`${t.base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) });
         return { status: r.status, body: await r.json() };
@@ -30,7 +30,9 @@ const filing = (acc, owner, issuer, rows) => ({
     const acme = await t.instrument({ symbol: 'ACME', name: 'Acme Rockets Inc.', cik: '99999' });
     await t.ctx.people.record(filing('0000000001-26-000002', { cik: '0001111111', name: 'STARK ANTHONY E' }, ACME, [{ code: 'S', date: ago(3), shares: 60000, price: 50, after: 40000 }]));
     const btc = await t.instrument({ symbol: 'BTC-USD', name: 'Bitcoin', kind: 'crypto' });
-    await t.ctx.markets.record(btc, { price: 49000, change_24h_pct: -1.5, rank: 1, as_of: t.clock.now() }, 'coingecko');
+    await t.ctx.markets.record(btc, { price: 49000, change_24h_pct: -1.5, rank: 1, as_of: t.clock.now() }, 'test-feed');
+    const eth = await t.instrument({ symbol: 'ETH-USD', name: 'Ethereum', kind: 'crypto' });
+    await t.ctx.markets.record(eth, { price: 3000, rank: 2, as_of: t.clock.now() }, 'coingecko');
 
     await check('an agent sees the server and its tools, every one read only', async () => {
         const init = await rpc('initialize', { protocolVersion: '2025-06-18' });
@@ -50,7 +52,11 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.ok((await call('signals', { kind: 'stake_sold' })).data.data.length === 1);
         assert.strictEqual((await call('movers', { side: 'sales', days: 30 })).data.data[0].person.name, 'Anthony E Stark');
         assert.strictEqual((await call('company_insiders', { symbol: 'ACME' })).data.insiders[0].person.name, 'Anthony E Stark');
-        assert.strictEqual((await call('quotes', { kind: 'crypto' })).data.data[0].symbol, 'BTC-USD');
+        // what may be passed on, and why the rest is not there (openvibe-sdk/data-rights): a tool for agents is an API
+        const quotes = (await call('quotes', { kind: 'crypto' })).data;
+        assert.deepStrictEqual(quotes.data.map((x) => x.symbol), ['BTC-USD']); assert.match(quotes.withheld[0], /CoinGecko/);
+        assert.match((await call('quote', { symbol: 'ETH-USD' })).error, /Nothing found/);
+        assert.deepStrictEqual((await call('game_market', { game: 'hypixel' })).data.data, []); assert.match((await call('game_market', { game: 'hypixel' })).data.withheld[0], /Hypixel/);
         const q = (await call('quote', { symbol: 'BTC-USD', range: '1d' })).data;
         assert.deepStrictEqual([q.price, q.history.length], [49000, 1]);
         assert.deepStrictEqual((await call('news', {})).data, { data: [] });

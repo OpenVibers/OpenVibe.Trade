@@ -50,7 +50,7 @@ function createPortfolios({ store, ctx }) {
         spent: db.prepare('SELECT COALESCE(sum(quantity * price), 0) AS spent FROM trade_portfolio_moves WHERE portfolio_id = ?'),
         held: db.prepare('SELECT COALESCE(sum(quantity), 0) AS qty FROM trade_portfolio_moves WHERE portfolio_id = ? AND instrument_id = ?'),
         move: db.prepare(`INSERT INTO trade_portfolio_moves (id, portfolio_id, instrument_id, quantity, price, price_as_of, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
-        quotes: db.prepare('SELECT instrument_id, price, as_of, source FROM trade_quotes WHERE instrument_id = ANY(?::text[])'),
+        quotes: db.prepare(`SELECT instrument_id, price, as_of, source FROM trade_quotes WHERE instrument_id = ANY(?::text[]) AND split_part(source, ':', 1) = ANY(?::text[])`),
     };
 
     const unique = async (fn) => {
@@ -64,7 +64,7 @@ function createPortfolios({ store, ctx }) {
     async function quoteFor(instrument) {
         if (!instrument) throw new ApiError(404, 'instrument.not_found', 'No such instrument');
         const qd = await ctx.markets.quote(instrument.id);
-        if (!qd) throw new ApiError(422, 'portfolio.no_price', `Trade has no price for ${instrument.symbol} yet, so it cannot go in a paper portfolio`);
+        if (!qd) throw new ApiError(422, 'portfolio.no_price', instrument.kind === 'equity' ? `Stocks cannot go in a paper portfolio right now: Trade has no price for ${instrument.symbol} that it may use. Coins, gold and silver can.` : `Trade has no price for ${instrument.symbol} yet, so it cannot go in a paper portfolio`);
         if (store.now() - Date.parse(qd.as_of) > fresh(instrument.kind)) throw new ApiError(422, 'portfolio.stale_price', `${instrument.symbol}'s price is from ${qd.as_of.slice(0, 16).replace('T', ' ')} UTC, too old to move at`);
         return qd;
     }
@@ -168,7 +168,7 @@ function createPortfolios({ store, ctx }) {
                 pos.last_move = price;
                 by.set(m.instrument_id, pos);
             }
-            const quotes = new Map((await q.quotes.all([...by.keys()])).map((r) => [r.instrument_id, r]));
+            const quotes = new Map((await q.quotes.all([...by.keys()], ctx.rights.allowed('show'))).map((r) => [r.instrument_id, r]));
             const positions = [];
             let held = 0;
             for (const pos of by.values()) {
@@ -202,10 +202,10 @@ function createPortfolios({ store, ctx }) {
                            p.cash_start - COALESCE(sum(pos.spent), 0) AS cash,
                            COALESCE(sum(CASE WHEN pos.qty > 0 THEN pos.qty * COALESCE(qt.price, pos.spent / NULLIF(pos.qty, 0)) ELSE 0 END), 0) AS held,
                            count(*) FILTER (WHERE pos.qty > 0)::int AS positions
-                      FROM trade_portfolios p JOIN pos ON pos.portfolio_id = p.id LEFT JOIN trade_quotes qt ON qt.instrument_id = pos.instrument_id
+                      FROM trade_portfolios p JOIN pos ON pos.portfolio_id = p.id LEFT JOIN trade_quotes qt ON qt.instrument_id = pos.instrument_id AND split_part(qt.source, ':', 1) = ANY(?::text[])
                      WHERE p.public AND p.created_at <= ? GROUP BY p.id)
                 SELECT *, (cash + held) AS value, ((cash + held) / cash_start - 1) * 100 AS return_pct FROM v ORDER BY return_pct DESC, created_at LIMIT ?`)
-                .all(store.now() - DAY, Math.min(Math.max(Number(limit) || 50, 1), 200));
+                .all(ctx.rights.allowed('show'), store.now() - DAY, Math.min(Math.max(Number(limit) || 50, 1), 200));
             return rows.map((r, k) => ({ rank: k + 1, id: r.id, name: r.name, shown_as: r.public_name, since: iso(r.created_at), positions: r.positions,
                 cash_start: n(r.cash_start), value: round(n(r.value)), return_pct: round(n(r.return_pct)) }));
         },

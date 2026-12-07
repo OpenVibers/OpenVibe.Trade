@@ -22,6 +22,10 @@ function itemsTable(list, g) {
 <tbody>${list.map((x) => html`<tr><td data-label="Item"><a href="${itemHref(x)}">${x.name}</a></td><td class="num" data-label="Price">${coin(x.price, g.coin)}</td><td class="num" data-label="24 h">${change(x.change_24h_pct)}</td><td class="num" data-label="Traded a day">${coin(x.value_24h, g.coin)}</td></tr>`)}</tbody></table></div>`;
 }
 
+/** What the game's terms want said beside its prices (openvibe-sdk/data-rights). */
+const rights = require('openvibe-sdk/data-rights');
+const credit = (g) => { const c = rights.credit(g.rights); return c ? html`<p class="muted"><a href="${c.href}" rel="noopener">${c.text}</a></p>` : ''; };
+
 function gamesPage({ overviews }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Game economies' }]))}
 <h1>Game economies</h1>
@@ -40,7 +44,7 @@ function gamePage({ o, list, sort, q, page }) {
 <form class="search" method="get" action="/games/${o.game}" role="search"><label for="gq">Find an item</label><input id="gq" name="q" type="search" maxlength="60" value="${q}" data-ov-trending="off">${sort !== 'traded' ? html`<input type="hidden" name="sort" value="${sort}">` : ''}<button type="submit">Find</button></form>
 <ul class="tr-chips" aria-label="Order">${SORT_WORDS.map(([k, w]) => html`<li>${k === sort ? html`<span aria-current="true">${w}</span>` : html`<a href="${href({ sort: k === 'traded' ? '' : k, page: '' })}">${w}</a>`}</li>`)}</ul>
 ${itemsTable(list, o)}
-${list.length === 50 ? html`<p><a href="${href({ page: String(page + 1) })}">More</a></p>` : ''}`;
+${list.length === 50 ? html`<p><a href="${href({ page: String(page + 1) })}">More</a></p>` : ''}${credit(o)}`;
 }
 
 function itemPage({ it }) {
@@ -53,7 +57,7 @@ function itemPage({ it }) {
 ${it.points.length >= 2 ? raw(String(chart(it.points, { label: `${it.name} price` }))) : html`<p class="muted">A chart comes as hourly prices are kept (for the ${400} most traded items of each game).</p>`}
 <dl class="mk-facts">${it.volume_24h != null ? html`<dt>Traded a day</dt><dd>${Number(it.volume_24h).toLocaleString('en-US')} (${coin(it.value_24h, g.coin)})</dd>` : ''}${e.limit ? html`<dt>Buy limit</dt><dd>${e.limit} every 4 hours</dd>` : ''}${e.high_alch ? html`<dt>High alchemy</dt><dd>${coin(e.high_alch, g.coin)}</dd>` : ''}${e.members != null && it.game === 'osrs' ? html`<dt>Members only</dt><dd>${e.members ? 'Yes' : 'No'}</dd>` : ''}${e.tier ? html`<dt>Rarity</dt><dd>${String(e.tier).toLowerCase()}</dd>` : ''}${e.npc_sell_price ? html`<dt>Sells to an NPC for</dt><dd>${coin(e.npc_sell_price, g.coin)}</dd>` : ''}</dl>
 ${e.examine ? html`<p class="muted">“${e.examine}”</p>` : ''}
-<p class="muted">As JSON: <a href="/api/v1/games/${it.game}/${encodeURIComponent(it.id)}?range=${it.range}">/api/v1/games/${it.game}/${it.id}</a></p>`;
+${credit(g)}${rights.may(g.rights, 'pass_on') ? html`<p class="muted">As JSON: <a href="/api/v1/games/${it.game}/${encodeURIComponent(it.id)}?range=${it.range}">/api/v1/games/${it.game}/${it.id}</a></p>` : ''}`;
 }
 
 module.exports = { gamesPage, gamePage, itemPage, itemHref };

@@ -12,7 +12,8 @@ const { boot, check, done } = require('./helpers/boot');
 const quiet = { log() {}, warn() {}, error() {} };
 
 (async () => {
-    const t = await boot({ log: quiet });
+    // as if its owner had agreed: these tests are about the engine (the real terms: test/data-rights.test.js)
+    const t = await boot({ log: quiet, rights: require('./helpers/rights').agreedWith('massive') });
     const { alice, bob } = t;
     const markets = t.ctx.markets;
     const apple = await t.instrument({ symbol: 'AAPL', name: 'Apple Inc.', cik: '320193' });
