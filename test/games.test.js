@@ -78,8 +78,12 @@ const json = (v) => new Response(JSON.stringify(v));
         const twin = await t.get('/games/osrs/20997-twisted-bow.md');
         assert.strictEqual(twin.status, 200); assert.match(twin.headers.get('content-type'), /^text\/markdown/); assert.ok(twin.text.includes('Twisted bow'));
         assert.strictEqual((await t.get('/games/wow')).status, 404);
-        assert.deepStrictEqual((await t.get('/api/v1/games')).json().data.map((x) => x.game), ['osrs', 'hypixel']);
-        assert.strictEqual((await t.get('/api/v1/games/hypixel')).json().data[0].id, 'ENCHANTED_DIAMOND');
+        // Hypixel lets us show its market and not give it on (openvibe-sdk/data-rights); its pages say who they are not.
+        assert.match(dia.text, /Not affiliated with or endorsed by Hypixel/); assert.ok(!dia.text.includes('/api/v1/games/hypixel'));
+        assert.deepStrictEqual((await t.get('/api/v1/games')).json().data.map((x) => x.game), ['osrs']);
+        const held = await t.get('/api/v1/games/hypixel'); assert.strictEqual(held.status, 404); assert.match(held.json().detail, /proxying the Public API/);
+        assert.strictEqual((await t.get('/api/v1/games/hypixel/ENCHANTED_DIAMOND')).status, 404);
+        assert.strictEqual((await t.get('/api/v1/games/osrs')).json().data[0].game, 'osrs');
         assert.strictEqual((await t.get('/api/v1/games/osrs/20997?range=7d')).json().points.length, 2);
     });
 

@@ -10,8 +10,8 @@
  * rules, and Trade has no orders anyway).
  */
 const GAMES = Object.freeze({
-    osrs: { name: 'Old School RuneScape', market: 'Grand Exchange', coin: 'gp', source: 'the RuneScape Wiki\'s real-time prices', source_url: 'https://prices.runescape.wiki', buyWord: 'Instant buy', sellWord: 'Instant sell' },
-    hypixel: { name: 'Hypixel SkyBlock', market: 'Bazaar', coin: 'coins', source: 'Hypixel\'s public API', source_url: 'https://api.hypixel.net', buyWord: 'Instant buy', sellWord: 'Instant sell' },
+    osrs: { name: 'Old School RuneScape', market: 'Grand Exchange', coin: 'gp', source: 'the RuneScape Wiki\'s real-time prices', source_url: 'https://prices.runescape.wiki', rights: 'runescape-wiki', buyWord: 'Instant buy', sellWord: 'Instant sell' },
+    hypixel: { name: 'Hypixel SkyBlock', market: 'Bazaar', coin: 'coins', source: 'Hypixel\'s public API', source_url: 'https://api.hypixel.net', rights: 'hypixel', buyWord: 'Instant buy', sellWord: 'Instant sell' },
 });
 const HISTORY_TOP = 400;
 const HOUR = 3_600_000;

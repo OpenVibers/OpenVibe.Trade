@@ -56,7 +56,8 @@ const quiet = { log() {}, warn() {}, error() {} };
             ] };
         },
     };
-    const t = await boot({ log: quiet, stocks: provider });
+    // as if its owner had agreed: these tests are about the engine (the real terms: test/data-rights.test.js)
+    const t = await boot({ log: quiet, stocks: provider, rights: require('./helpers/rights').agreedWith('massive') });
     t.clock.advance(Date.parse('2026-12-08T12:00:00Z') - t.T0);   // 07:00 in New York, a Tuesday
     const apple = await t.instrument({ symbol: 'AAPL', name: 'Apple Inc.', cik: '320193' });
     await t.instrument({ symbol: 'BRK-B', name: 'Berkshire Hathaway Inc.', cik: '1067983' });

@@ -24,7 +24,8 @@ let updated = Date.parse('2026-09-22T12:00:00.000Z');   // when the fake source 
         if (/\/simple\/price/.test(url)) return new Response(JSON.stringify({ 'pax-gold': { usd: 3764.29, usd_24h_change: 1.26, usd_market_cap: 1.68e9, last_updated_at: 1758542400 }, 'kinesis-silver': { usd: 45.14, usd_24h_change: -3.4, last_updated_at: 1758542400 } }));
         return new Response('{}', { status: 404 });
     };
-    const t = await boot({ log: quiet, coingecko: null });
+    // CoinGecko with its real terms; the two made-up feeds of this file as if they were ours
+    const t = await boot({ log: quiet, coingecko: null, rights: require('./helpers/rights').agreedWith('test', 'test-feed') });
     const coingecko = createCoinGecko({ config: { markets: { minIntervalMs: 1000 } }, fetchImpl: fake, now: () => Date.now() });
     // The app's markets read this client (the boot made its own with the real fetch; swap it before anything runs).
     const markets = require('../server/domain/markets').createMarkets({ store: t.ctx.store, ctx: t.ctx, coingecko, config: { top: 100 }, log: quiet });
@@ -88,20 +89,25 @@ let updated = Date.parse('2026-09-22T12:00:00.000Z');   // when the fake source 
         const i = await t.get('/i/BTC-USD?range=1d');
         assert.strictEqual(i.status, 200);
         assert.match(i.text, /<h2 id="price-h">Price<\/h2>/);
-        assert.match(i.text, /read from CoinGecko/);
-        assert.match(i.text, /<svg viewBox="0 0 640 160"[^>]*role="img" aria-label="BTC-USD price: from \$48,174 to \$49,000/);
+        assert.match(i.text, /Powered by CoinGecko<\/a>/);
+        assert.match(i.text, /<svg viewBox="0 0 640 160"[^>]*role="img" aria-label="BTC-USD price, the last day: from \$48,174 to \$49,000/);
         assert.match(i.text, /All-time high/);
         const g = await t.get('/i/XAU-USD');
-        assert.match(g.text, /read from CoinGecko, priced by PAX Gold/);
+        assert.match(g.text, /Powered by CoinGecko<\/a>, priced by PAX Gold/);
     });
 
-    await check('the API: quotes of a kind, one quote, a history', async () => {
+    await check('the API: quotes of a kind, one quote, a history, from a source that may be passed on; CoinGecko\'s are held back with the reason', async () => {
         const list = (await t.get('/api/v1/quotes?kind=commodity')).json();
-        assert.deepStrictEqual(list.data.map((x) => x.symbol).sort(), ['XAG-USD', 'XAU-USD']);
-        assert.strictEqual((await t.get('/api/v1/quotes/BTC-USD')).json().price, 49000);
+        assert.deepStrictEqual([list.data, list.withheld.length], [[], 1]);
+        assert.strictEqual((await t.get('/api/v1/quotes/BTC-USD')).status, 404);
         assert.strictEqual((await t.get('/api/v1/quotes/NOPE')).status, 404);
-        const h = (await t.get('/api/v1/history/BTC-USD?range=1d')).json();
-        assert.deepStrictEqual([h.range, h.points.map((p) => p.price)], ['1d', [48174, 49000]]);
+        const own = await t.instrument({ symbol: 'OWN-USD', name: 'Own Coin', kind: 'crypto' });
+        await markets.record(own, { price: 7, as_of: t.clock.now() - 600_000 }, 'test-feed');
+        await markets.record(own, { price: 8, as_of: t.clock.now() }, 'test-feed');
+        assert.deepStrictEqual((await t.get('/api/v1/quotes?kind=crypto')).json().data.map((x) => [x.symbol, x.price]), [['OWN-USD', 8]]);
+        assert.strictEqual((await t.get('/api/v1/quotes/OWN-USD')).json().price, 8);
+        const h = (await t.get('/api/v1/history/OWN-USD?range=1d')).json();
+        assert.deepStrictEqual([h.range, h.points.map((p) => p.price)], ['1d', [7, 8]]);
     });
 
     await check('a person\'s holdings are valued at a fresh market quote when there is one', async () => {

@@ -7,6 +7,7 @@
  *   GET /api/v1/quotes?kind=&sort=  the latest quotes of a kind (crypto, commodity, equity); sort=gainers|losers
  *   GET /api/v1/quotes/:symbol      one quote
  *   GET /api/v1/history/:symbol?range=1d|7d|30d|1y|all   its price points
+ * The API gives out only what a source's terms let us pass on (ctx.rights, openvibe-sdk/data-rights); what it holds back it names in `withheld`.
  * Information only (ADR-025).
  */
 const express = require('express');
@@ -27,7 +28,7 @@ function createMarketsPages(ctx) {
         res.set('Cache-Control', 'public, max-age=60');
         common.page(req, res, {
             title: equities.length ? 'Markets: stocks, crypto, gold, silver' : 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision: listing('/markets'),
-            description: 'Stocks at their last close, crypto by market cap, gold and silver, each with its source and time, and the insiders selling the most.',
+            description: 'Stocks, crypto by market cap, gold and silver, each with its source, and the insiders selling the most.',
             inlineStyles: [people.STYLES, views.STYLES], body: views.marketsPage({ crypto, metals, movers, stats, equities, stocks }),
         });
     });
@@ -37,7 +38,7 @@ function createMarketsPages(ctx) {
         res.set('Cache-Control', 'public, max-age=300');
         common.page(req, res, {
             title: 'Stocks: the most traded, up and down the most', canonical: urls.abs('/stocks'), decision: listing('/stocks'),
-            description: 'US stocks at their last close: the most traded by dollars, the biggest gainers and losers of the day, and 7-day changes.',
+            description: 'US stocks today: the most traded, and the biggest gainers and losers.',
             inlineStyles: [people.STYLES, views.STYLES], body: views.stocksPage({ list, gainers, losers, stocks }),
         });
     });
@@ -61,12 +62,13 @@ function createMarketsApi(ctx) {
         const kind = KINDS.includes(req.query.kind) ? req.query.kind : 'crypto';
         res.set('Cache-Control', 'public, max-age=60');
         const sort = req.query.sort === 'gainers' || req.query.sort === 'losers' ? req.query.sort : '';
-        res.json({ kind, ...(sort ? { sort } : {}), data: await markets.list({ kind, sort, limit: Math.min(250, Number(req.query.limit) || 100) }) });
+        const [data, withheld] = await Promise.all([markets.list({ kind, sort, limit: Math.min(250, Number(req.query.limit) || 100), use: 'pass_on' }), markets.withheld({ kind })]);
+        res.json({ kind, ...(sort ? { sort } : {}), data, ...(withheld.length ? { withheld } : {}) });
     });
     define(router, 'get', '/quotes/:symbol', 'showQuote', async (req, res) => {
         const i = await instruments.bySymbol(req.params.symbol);
-        const qd = i ? await markets.quote(i.id) : null;
-        if (!qd) return problem(res, 404, 'No quote for that symbol');
+        const qd = i ? await markets.quote(i.id, { use: 'pass_on' }) : null;
+        if (!qd) return problem(res, 404, (i && (await markets.withheld({ instrumentId: i.id }))[0]) || 'No quote for that symbol');
         res.set('Cache-Control', 'public, max-age=60');
         res.json(qd);
     });
@@ -75,7 +77,7 @@ function createMarketsApi(ctx) {
         if (!i) return problem(res, 404, 'No such symbol');
         const range = Object.keys(markets.RANGES).includes(req.query.range) ? req.query.range : '7d';
         res.set('Cache-Control', 'public, max-age=60');
-        res.json({ symbol: i.symbol, range, points: await markets.history(i.id, range) });
+        res.json({ symbol: i.symbol, range, points: await markets.history(i.id, range, { use: 'pass_on' }) });
     });
     return router;
 }

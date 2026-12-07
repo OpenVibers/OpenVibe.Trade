@@ -177,7 +177,13 @@ Trade shows only what a source stated:
   Price section with an inline SVG chart (1d/7d/30d/1y) on each priced instrument page; API `/api/v1/quotes?kind=`,
   `/api/v1/quotes/:symbol`, `/api/v1/history/:symbol?range=`. People's holdings are valued at a fresh market quote
   when there is one. `TRADE_MARKETS=off` stops it.
-- **Stock prices** (12-04; `domain/stocks.js`, `clients/stocks.js`, migration `0017`): each trading day's close for
+- **What the sources allow** (12-07; `ctx.rights`, `openvibe-sdk/data-rights`): every read of a price asks first, `show` for pages and `pass_on` for
+  the API and the tools for agents, and no copy is kept longer than the terms say. Today: stock closes from Massive may not be kept, shown or
+  passed on (its individual plans are for personal use), so the engine below is off and stocks are TradingView's own frames with its name
+  (`render/tradingview.js`). CoinGecko's prices are shown with "Powered by CoinGecko", kept for a day and not passed on. Hypixel's market is
+  shown and not passed on. An API answer that holds something back says so in `withheld`. `test/data-rights.test.js` fails when a new client
+  in `server/clients` names a host whose terms nobody has read.
+- **Stock prices** (12-04; `domain/stocks.js`, `clients/stocks.js`, migration `0017`): (off since 12-07, see above; it runs again once a source with the right to show closes is cleared) each trading day's close for
   every US stock Trade knows (its equity instruments from SEC's company list), from a provider behind one small
   interface. Massive (massive.com, Polygon before) answers every stock's day in one call; its free Stocks Basic plan
   has it at end of day (after midnight in New York), five calls a minute, two years back. Every 15 minutes up to

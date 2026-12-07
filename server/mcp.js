@@ -55,6 +55,8 @@ function createTradeMcp(ctx) {
         const i = a.symbol ? await ctx.instruments.bySymbol(a.symbol) : null;
         return i && i.cik ? i.cik : null;
     };
+    // What a game's terms keep us from giving on to other programs (openvibe-sdk/data-rights).
+    const gameHeld = (game) => { const g = ctx.gameMarkets && ctx.gameMarkets.GAMES && Object.hasOwn(ctx.gameMarkets.GAMES, game) ? ctx.gameMarkets.GAMES[game] : null; return g ? ctx.rights.why(g.rights, 'pass_on') : ''; };
     const RUN = {
         find_people: async (a) => ({ data: await ctx.people.search(a.q, a.limit || 20) }),
         person: async (a) => {
@@ -71,18 +73,18 @@ function createTradeMcp(ctx) {
             const x = await ctx.people.issuer(cik);
             return { ...x, news: ctx.news ? await ctx.news.forIssuer(cik) : [] };
         },
-        quotes: async (a) => ({ kind: a.kind || 'crypto', data: await ctx.markets.list({ kind: a.kind || 'crypto', sort: a.sort || '', limit: a.limit || 100 }) }),
+        quotes: async (a) => { const kind = a.kind || 'crypto', withheld = await ctx.markets.withheld({ kind }); return { kind, data: await ctx.markets.list({ kind, sort: a.sort || '', limit: a.limit || 100, use: 'pass_on' }), ...(withheld.length ? { withheld } : {}) }; },
         quote: async (a) => {
             const i = await ctx.instruments.bySymbol(a.symbol);
-            const qd = i ? await ctx.markets.quote(i.id) : null;
+            const qd = i ? await ctx.markets.quote(i.id, { use: 'pass_on' }) : null;
             if (!qd) return null;
-            return { ...qd, range: a.range || '7d', history: await ctx.markets.history(i.id, a.range || '7d') };
+            return { ...qd, range: a.range || '7d', history: await ctx.markets.history(i.id, a.range || '7d', { use: 'pass_on' }) };
         },
         funds: async () => ({ data: ctx.funds ? await ctx.funds.list() : [] }),
         fund: async (a) => (ctx.funds ? ctx.funds.fund(a.cik) : null),
         fund_holders: async (a) => ({ symbol: a.symbol.toUpperCase(), data: ctx.funds ? await ctx.funds.holders(a.symbol) : [] }),
-        game_market: async (a) => { const list = ctx.gameMarkets ? await ctx.gameMarkets.list(a.game, { sort: a.sort || 'traded', q: a.q || '', limit: a.limit || 50 }) : null; return list ? { game: a.game, data: list } : null; },
-        game_item: async (a) => (ctx.gameMarkets ? ctx.gameMarkets.item(a.game, a.id, { range: a.range || '7d' }) : null),
+        game_market: async (a) => { const no = gameHeld(a.game); if (no) return { game: a.game, data: [], withheld: [no] }; const list = ctx.gameMarkets ? await ctx.gameMarkets.list(a.game, { sort: a.sort || 'traded', q: a.q || '', limit: a.limit || 50 }) : null; return list ? { game: a.game, data: list } : null; },
+        game_item: async (a) => (ctx.gameMarkets && !gameHeld(a.game) ? ctx.gameMarkets.item(a.game, a.id, { range: a.range || '7d' }) : null),
         congress_trades: async (a) => ({ data: ctx.congress ? await ctx.congress.recent({ symbol: a.symbol || '', member: a.member || null, side: a.side || '', chamber: a.chamber || '', sort: a.sort || 'traded', limit: a.limit || 50 }) : [] }),
         congress_members: async (a) => ({ days: a.days || 90, data: ctx.congress ? await ctx.congress.members({ days: a.days || 90, limit: 50, chamber: a.chamber || '' }) : [] }),
         portfolio_leaderboard: async (a) => ({ paper_money: true, data: ctx.portfolios ? await ctx.portfolios.leaderboard({ limit: a.limit || 50 }) : [] }),

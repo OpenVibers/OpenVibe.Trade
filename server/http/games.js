@@ -63,14 +63,17 @@ function createGamesPages(ctx) {
 function createGamesApi(ctx) {
     const { gameMarkets: g } = ctx;
     const router = express.Router();
+    // A game may let us show its market and still not let us give it on (Hypixel: no proxying its API to other developers): openvibe-sdk/data-rights.
+    const held = (game) => (Object.hasOwn(g.GAMES, game) ? ctx.rights.why(g.GAMES[game].rights, 'pass_on') : '');
     const problem = (res, status, detail) => res.status(status).type('application/problem+json').json({ type: 'about:blank', title: status === 404 ? 'Not found' : 'Bad request', status, detail });
     define(router, 'get', '/games', 'listGames', async (req, res) => {
         const data = [];
-        for (const game of Object.keys(g.GAMES)) { const o = await g.overview(game); data.push({ game, name: o.name, market: o.market, coin: o.coin, items: o.items, value_24h: o.value_24h, as_of: o.as_of }); }
+        for (const game of Object.keys(g.GAMES).filter((x) => !held(x))) { const o = await g.overview(game); data.push({ game, name: o.name, market: o.market, coin: o.coin, items: o.items, value_24h: o.value_24h, as_of: o.as_of }); }
         res.set('Cache-Control', 'public, max-age=300');
         res.json({ data });
     });
     define(router, 'get', '/games/:game', 'listGameItems', async (req, res) => {
+        if (held(req.params.game)) return problem(res, 404, held(req.params.game));
         const list = await g.list(req.params.game, { sort: SORTS.includes(req.query.sort) ? req.query.sort : 'traded', q: typeof req.query.q === 'string' ? req.query.q.slice(0, 60) : '',
             limit: Math.min(200, Number(req.query.limit) || 50), offset: Math.max(0, Number(req.query.offset) || 0) });
         if (!list) return problem(res, 404, 'No such game');
@@ -78,6 +81,7 @@ function createGamesApi(ctx) {
         res.json({ game: req.params.game, data: list });
     });
     define(router, 'get', '/games/:game/:id', 'showGameItemApi', async (req, res) => {
+        if (held(req.params.game)) return problem(res, 404, held(req.params.game));
         const it = await g.item(req.params.game, req.params.id, { range: ['1d', '7d', '30d', '1y'].includes(req.query.range) ? req.query.range : '7d' });
         if (!it) return problem(res, 404, 'No such item');
         res.set('Cache-Control', 'public, max-age=300');

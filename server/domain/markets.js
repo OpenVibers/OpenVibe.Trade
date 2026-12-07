@@ -24,6 +24,9 @@ const n = (v) => (v == null ? null : Number(v));
 
 function createMarkets({ store, ctx, coingecko = null, config = {}, log = console }) {
     const { db } = store;
+    // Only sources whose terms allow this use (ctx.rights); a price point carries its source as well.
+    const MAY = (column) => `split_part(${column}, ':', 1) = ANY(?::text[])`;
+    const ids = (use) => ctx.rights.allowed(use);
     const top = Math.min(250, Math.max(10, Number(config.top) || 100));
     const q = {
         quote: db.prepare(`INSERT INTO trade_quotes (instrument_id, source, price, currency, change_24h_pct, change_7d_pct, market_cap, volume_24h, high_24h, low_24h, rank, extra, as_of, retrieved_at)
@@ -32,6 +35,7 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
                 high_24h = @hi, low_24h = @lo, rank = @rank, extra = @extra, as_of = @asof, retrieved_at = @at`),
         point: db.prepare(`INSERT INTO trade_price_points (instrument_id, at, price, source) VALUES (?, ?, ?, ?) ON CONFLICT (instrument_id, at) DO UPDATE SET price = EXCLUDED.price`),
         quoteOf: db.prepare('SELECT q.*, i.symbol, i.name, i.kind FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE q.instrument_id = ?'),
+        quoteFor: db.prepare(`SELECT q.*, i.symbol, i.name, i.kind FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE q.instrument_id = ? AND ${MAY('q.source')}`),
         unrank: db.prepare(`UPDATE trade_quotes SET rank = NULL WHERE rank IS NOT NULL AND source = 'coingecko' AND retrieved_at < ?`),
     };
 
@@ -81,14 +85,19 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         return out;
     }
 
-    /** Five-minute points for a day, then the hour's first point for a month, then the day's first. */
+    /** Five-minute points for a day, then the hour's first point for a month, then the day's first; nothing longer than its source's terms allow. */
     async function compact() {
         const now = store.now();
+        let expired = 0;
+        for (const { source } of await db.prepare(`SELECT DISTINCT split_part(source, ':', 1) AS source FROM trade_price_points`).all()) {
+            const keep = ctx.rights.keepMs(source);
+            if (keep > 0 && keep < Infinity) expired += (await db.prepare(`DELETE FROM trade_price_points WHERE split_part(source, ':', 1) = ? AND at < ?`).run(source, now - keep)).changes || 0;
+        }
         const hourly = await db.prepare(`DELETE FROM trade_price_points WHERE at < ? AND at >= ? AND at % ${HOUR} <> 0
             AND EXISTS (SELECT 1 FROM trade_price_points p2 WHERE p2.instrument_id = trade_price_points.instrument_id AND p2.at = trade_price_points.at - (trade_price_points.at % ${HOUR}))`).run(now - DAY, now - 30 * DAY);
         const daily = await db.prepare(`DELETE FROM trade_price_points WHERE at < ? AND at % ${DAY} <> 0
             AND EXISTS (SELECT 1 FROM trade_price_points p2 WHERE p2.instrument_id = trade_price_points.instrument_id AND p2.at = trade_price_points.at - (trade_price_points.at % ${DAY}))`).run(now - 30 * DAY);
-        return { hourly: hourly.changes || 0, daily: daily.changes || 0 };
+        return { hourly: hourly.changes || 0, daily: daily.changes || 0, expired };
     }
 
     const view = (r) => ({
@@ -97,32 +106,38 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         as_of: new Date(Number(r.as_of)).toISOString(), retrieved_at: new Date(Number(r.retrieved_at)).toISOString(),
     });
     /** The quotes of a kind: coins by rank, stocks by the dollars traded on their last day (sort: gainers, losers by the day's change). */
-    async function list({ kind = 'crypto', limit = 100, sort = '' } = {}) {
+    async function list({ kind = 'crypto', limit = 100, sort = '', use = 'show' } = {}) {
         const order = sort === 'gainers' ? 'q.change_24h_pct DESC NULLS LAST' : sort === 'losers' ? 'q.change_24h_pct ASC NULLS LAST'
             : kind === 'equity' ? 'q.volume_24h DESC NULLS LAST' : 'q.rank NULLS LAST, q.market_cap DESC NULLS LAST';
         // Movers among stocks are the ones with real trading (a million dollars that day), so a thin stock's jump is not news.
         const floor = kind === 'equity' && sort ? 'AND q.volume_24h >= 1000000 AND q.change_24h_pct IS NOT NULL' : '';
         const rows = await db.prepare(`SELECT q.*, i.symbol, i.name, i.kind FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id
-            WHERE i.kind = ? AND i.status = 'active' ${floor} ORDER BY ${order}, i.name LIMIT ?`).all(kind, Math.min(250, limit));
+            WHERE i.kind = ? AND i.status = 'active' AND ${MAY('q.source')} ${floor} ORDER BY ${order}, i.name LIMIT ?`).all(kind, ids(use), Math.min(250, limit));
         return rows.map(view);
     }
-    async function quote(instrumentId) { const r = await q.quoteOf.get(instrumentId); return r ? view(r) : null; }
-    async function history(instrumentId, range = '7d') {
+    async function quote(instrumentId, { use = 'show' } = {}) { const r = await q.quoteFor.get(instrumentId, ids(use)); return r ? view(r) : null; }
+    /** Why a kind (or one instrument) has prices we hold back for this use: one line per source, [] when nothing is held back. */
+    async function withheld({ kind = null, instrumentId = null, use = 'pass_on' } = {}) {
+        const rows = instrumentId ? await db.prepare('SELECT DISTINCT source FROM trade_quotes WHERE instrument_id = ?').all(instrumentId)
+            : await db.prepare('SELECT DISTINCT q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.kind = ?').all(kind);
+        return [...new Set(rows.map((r) => r.source.split(':')[0]))].map((id) => ctx.rights.why(id, use)).filter(Boolean);
+    }
+    async function history(instrumentId, range = '7d', { use = 'show' } = {}) {
         const span = RANGES[range] || RANGES['7d'];
-        const rows = await db.prepare('SELECT at, price FROM trade_price_points WHERE instrument_id = ? AND at >= ? ORDER BY at').all(instrumentId, store.now() - span);
+        const rows = await db.prepare(`SELECT at, price FROM trade_price_points WHERE instrument_id = ? AND at >= ? AND ${MAY('source')} ORDER BY at`).all(instrumentId, store.now() - span, ids(use));
         return rows.map((r) => ({ at: Number(r.at), price: Number(r.price) }));
     }
     /** A company's market quote by its SEC CIK (stocks, once a stock source is set), from the last five days (a long weekend). */
     async function quoteByCik(cik) {
-        const r = await db.prepare(`SELECT q.price, q.as_of, q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.cik = ? AND q.as_of > ?`).get(cik, store.now() - 5 * DAY);
+        const r = await db.prepare(`SELECT q.price, q.as_of, q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.cik = ? AND q.as_of > ? AND ${MAY('q.source')}`).get(cik, store.now() - 5 * DAY, ids('show'));
         return r ? { price: Number(r.price), on: new Date(Number(r.as_of)).toISOString().slice(0, 10), source: r.source } : null;
     }
     async function stats() {
-        const r = await db.prepare(`SELECT count(*) AS quotes, max(retrieved_at) AS newest FROM trade_quotes`).get();
+        const r = await db.prepare(`SELECT count(*) AS quotes, max(retrieved_at) AS newest FROM trade_quotes WHERE ${MAY('source')}`).get(ids('show'));
         return { quotes: Number(r.quotes), newest: r.newest ? new Date(Number(r.newest)).toISOString() : null };
     }
 
-    return { tick, record, compact, list, quote, history, quoteByCik, stats, METALS, RANGES };
+    return { tick, record, compact, list, quote, history, quoteByCik, withheld, stats, METALS, RANGES };
 }
 
 module.exports = { createMarkets, METALS, RANGES };
