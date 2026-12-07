@@ -74,6 +74,9 @@ const json = (v) => new Response(JSON.stringify(v));
         assert.match(bow.text, /Buy limit<\/dt><dd>8 every 4 hours/);
         const dia = await t.get('/games/hypixel/ENCHANTED_DIAMOND-enchanted-diamond');
         assert.match(dia.text, /Sells to an NPC for/);
+        // An item's page has its Markdown twin: this router used to take "20997-twisted-bow.md" for an item and answer 404, 10,727 times on 2026-12-06.
+        const twin = await t.get('/games/osrs/20997-twisted-bow.md');
+        assert.strictEqual(twin.status, 200); assert.match(twin.headers.get('content-type'), /^text\/markdown/); assert.ok(twin.text.includes('Twisted bow'));
         assert.strictEqual((await t.get('/games/wow')).status, 404);
         assert.deepStrictEqual((await t.get('/api/v1/games')).json().data.map((x) => x.game), ['osrs', 'hypixel']);
         assert.strictEqual((await t.get('/api/v1/games/hypixel')).json().data[0].id, 'ENCHANTED_DIAMOND');
