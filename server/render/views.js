@@ -250,7 +250,9 @@ ${result.status === 'not_found' ? html`<p class="empty">No instrument matches â€
 
 function observationsList(instrument, observations, sourceNames = new Map()) {
     if (!observations.length) {
-        return html`<p class="empty" id="no-observations">No observations have been recorded for ${instrument.symbol}, so no number is shown.</p>`;
+        // A price and a chart can still show above, from their own market source (12-08 walk: "no number is shown" sat
+        // above BTC-USD's $47,386 and its chart). This section is the sourced figures only.
+        return html`<p class="empty" id="no-observations">No sourced figures (filings, statistics) are recorded for ${instrument.symbol} yet.</p>`;
     }
     const ordered = observations.slice().sort((a, b) => (metricOrder(a.metric) < metricOrder(b.metric) ? -1 : metricOrder(a.metric) > metricOrder(b.metric) ? 1 : 0));
     const items = ordered.map((o) => {
