@@ -438,12 +438,11 @@ function instrumentPage(d) {
     const crumbs = breadcrumbsHtml([{ name: 'Instruments', url: '/' }, { name: instrument.symbol }]);
     const meta = [instrument.kind, instrument.exchange ? `exchange ${instrument.exchange}` : null, instrument.cik ? `CIK ${instrument.cik}` : null, instrument.currency ? `trades in ${instrument.currency}` : null].filter(Boolean).join(' · ');
     const other = aliases.filter((a) => !(a.kind === 'ticker' && a.normalized === instrument.symbol) && !(a.kind === 'cik' && a.normalized === instrument.cik) && a.kind !== 'name');
-    return html`${raw(crumbs)}
-<h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
-<p class="meta">${meta}${other.length ? html` · also ${other.map((a) => a.value).join(', ')}` : ''}${instrument.status !== 'active' ? html` · <span class="badge stale">archived</span>` : ''}</p>
-${notice(d.notice)}
-${briefPlace(instrument, d)}
-<section aria-labelledby="obs-h"><h2 id="obs-h" class="obs-h">Observations</h2>
+    // UI note #151 (Codex 12-08 on BTC-USD at 390): the price and its chart come first, then the brief and the sourced
+    // figures; an instrument with no sourced figures yet keeps that section with the other empty ones lower down, so a
+    // phone does not open on an empty list and a sign-in prompt with the price below the fold.
+    const hasObservations = Array.isArray(observations) && observations.length > 0;
+    const observationsHtml = html`<section aria-labelledby="obs-h"><h2 id="obs-h" class="obs-h">Observations</h2>
 <p class="obs-intro">Each value as the source stated it, with when it was true and where it came from.</p>
 <p class="obs-free"><strong>Free, always.</strong> No paid tier, no card, no trial.</p>
 ${observationsList(instrument, observations, new Map(sources.map((s) => [s.key, s.name || s.key])))}
@@ -453,12 +452,19 @@ ${observationsList(instrument, observations, new Map(sources.map((s) => [s.key, 
 <li>A value past its maximum age is marked stale, and so is a value whose source is behind its freshness window. A stale value stays on the page with its time; it is never replaced with a guess.</li>
 <li>Trade has no live market feed. A price is the value the source stated at that time, not a live quote, and no source delay is recorded.</li>
 <li>Information only; not investment advice. There is no trading here.</li>
-</ul></details></section>
-${personalTools(instrument, d)}
+</ul></details></section>`;
+    return html`${raw(crumbs)}
+<h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
+<p class="meta">${meta}${other.length ? html` · also ${other.map((a) => a.value).join(', ')}` : ''}${instrument.status !== 'active' ? html` · <span class="badge stale">archived</span>` : ''}</p>
+${notice(d.notice)}
 ${d.price ? raw(String(require('./markets').priceSection(d.price))) : ''}
+${briefPlace(instrument, d)}
+${hasObservations ? observationsHtml : ''}
+${personalTools(instrument, d)}
 ${d.insiders ? raw(String(require('./people').issuerSection(d.insiders))) : ''}
 ${d.holders && d.holders.length ? raw(String(require('./funds').holdersSection(d.holders))) : ''}
 ${d.congress && d.congress.length ? raw(String(require('./congress').companySection(d.congress))) : ''}
+${hasObservations ? '' : observationsHtml}
 ${contextSection(instrument, context, urls, { pending: d.pending, editor: d.viewer && d.viewer.editor })}
 ${documentsSection(instrument, documents, { pager: d.pager, urls })}
 <section aria-labelledby="src-h"><h2 id="src-h">Source freshness</h2>${sourcesTable(sources, { caption: `Sources behind this page. A source is stale when its last successful fetch is older than its window.` })}</section>
