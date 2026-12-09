@@ -305,6 +305,27 @@ const quiet = { log() {}, warn() {}, error() {} };
         assert.strictEqual(bgBody.idempotency_key, 'trade-brief:ins_test:hash:bg:2');
     });
 
+    await check('a figure the model garbled is never shown as an amount (UI note #259)', async () => {
+        const amzn = await t.instrument({ symbol: 'ARXS', name: 'Arxis', cik: '1001001' });
+        await t.ctx.facts.record(amzn);
+        const keep = aiOutput;
+        aiOutput = () => ({
+            summary: 'Total assets rose to 8,053,245,000 USD from 6,326,? (2024-12-31). Cash was 1,200,000 USD.',
+            observations: [{ text: 'Assets were 6,326,? at the end of 2024.', citations: [0] }, { text: 'Cash was 1,200,000 USD.', citations: [0] }],
+            citations: [0], gaps: [],
+        });
+        try {
+            const made = await t.ctx.briefs.make(amzn, { trigger: 'reader' });
+            const brief = made.brief || await t.ctx.briefs.latest(amzn);
+            assert.strictEqual(brief.summary, 'Cash was 1,200,000 USD.', 'the garbled sentence is left out');
+            assert.deepStrictEqual(brief.points.map((p) => p.text), ['Cash was 1,200,000 USD.'], 'and the garbled point');
+            assert.ok(brief.gaps.some((g) => /did not come through whole/.test(g)), 'said in the gaps');
+        } finally { aiOutput = keep; }
+        const { withoutGarbled, GARBLED } = require('../server/domain/briefs');
+        assert.strictEqual(withoutGarbled('Revenue was $5.2 billion (2025-12-31).'), 'Revenue was $5.2 billion (2025-12-31).', 'a whole figure stays');
+        assert.ok(!GARBLED.test('How much did it earn in 2025?'), 'a question is not a garbled figure');
+    });
+
     await t.close();
     done();
 })();

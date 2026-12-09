@@ -33,6 +33,11 @@ const MAX_DOCS = 12;
 const PER_SERIES = 7;
 const FALLBACK_GRACE_MS = 30 * 60 * 1000;   // after the batch deadline, give OpenVibe.AI's reroute half an hour
 
+// A figure the model garbled ("6,326,? (2024-12-31)", UI note #259, 12-08) is never printed as if it were a filed amount:
+// its sentence or point is left out, when a brief is kept and when one already kept is shown.
+const GARBLED = /\d[\d,.]*\?(?!\s*$)|\d,\?|\?\s*\(\d{4}-\d{2}-\d{2}\)/;
+const withoutGarbled = (text) => String(text || '').split(/(?<=[.!])\s+/).filter((one) => !GARBLED.test(one)).join(' ');
+
 function createBriefs({ store, config, ctx, ai, log = console }) {
     const { db } = store;
     const q = {
@@ -158,13 +163,14 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
             }
             return got;
         };
-        const summary = String(out.summary || '').trim().slice(0, 3000);
+        const summary = withoutGarbled(String(out.summary || '').trim().slice(0, 3000));
         const points = [];
         for (const p of Array.isArray(out.observations) ? out.observations : []) {
             const text = String(p && p.text || '').trim().slice(0, 600);
             if (!text) continue;
             const cites = citeRefs(p.citations);
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
+            if (GARBLED.test(text)) { gaps.push('Left out: a figure in one point did not come through whole.'); continue; }
             points.push({ text, observed_at: p.observed_at ? String(p.observed_at).slice(0, 40) : null, cites: cites.map(({ kind, id }) => ({ kind, id })) });
         }
         if (!summary && !points.length) throw new ApiError(502, 'brief.empty', 'OpenVibe.AI returned no text it could support from the sources');
@@ -347,7 +353,7 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
     function view(row) {
         if (!row) return null;
         return {
-            id: row.id, summary: row.summary, points: parse(row.points, []), cites: parse(row.cites, []), gaps: parse(row.gaps, []),
+            id: row.id, summary: withoutGarbled(row.summary), points: parse(row.points, []).filter((p) => !GARBLED.test(String(p && p.text || ''))), cites: parse(row.cites, []), gaps: parse(row.gaps, []),
             as_of: iso(row.as_of), created_at: iso(row.created_at), model: row.model || null, trigger: row.trigger,
             authorship: { kind: 'ai', reviewed: false, workflow: ai.WORKFLOW, run_id: row.run_id || null },
             disclaimer: 'Written by OpenVibe.AI from the SEC numbers and filings on this page, not reviewed by a person. Informational only; not investment advice.',
@@ -369,4 +375,4 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
     };
 }
 
-module.exports = { createBriefs };
+module.exports = { createBriefs, GARBLED, withoutGarbled };
