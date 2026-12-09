@@ -65,7 +65,7 @@ const { createPrivate } = require('../server/http/private');
             assert.strictEqual(mine.status, 200, mine.text);
             assert.ok(mine.text.includes('data-ov-share-sheet') && mine.text.includes('data-kind="watchlist"'));
             assert.ok(mine.text.includes('ov-share.js'));
-            assert.ok(mine.text.includes('Who can open a new watchlist'));
+            assert.ok(mine.text.includes('New watchlists start as'));
             const own = await t.get(`/watchlists/${id}`, { as: kim });
             assert.strictEqual(own.status, 200, own.text);
             assert.ok(own.text.includes('Semis') && own.text.includes('ACME'));
@@ -133,7 +133,7 @@ const { createPrivate } = require('../server/http/private');
             const next = await newList(kim, 'Banks');
             assert.deepStrictEqual(await audienceRow(next), { audience: 'link' });
             const start = await t.get('/watchlists', { as: kim });
-            assert.ok(start.text.includes('Who can open a new watchlist'), 'the default is on the product page');
+            assert.ok(start.text.includes('New watchlists start as'), 'the default is on the product page');
             assert.strictEqual((await t.get(`/watchlists/${next}`)).status, 200, 'the next list follows the default');
         });
 
