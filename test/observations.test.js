@@ -14,7 +14,8 @@ const { boot, check, done } = require('./helpers/boot');
     await check('an instrument without observations shows no number, in HTML and JSON', async () => {
         const page = await t.get('/i/ACME');
         assert.strictEqual(page.status, 200);
-        assert.ok(page.text.includes('No observations have been recorded for ACME, so no number is shown.'));
+        assert.ok(page.text.includes('No sourced figures (filings, statistics) are recorded for ACME yet.'));
+        assert.ok(!page.text.includes('no number is shown'), 'never a claim that contradicts a price or chart on the page');
         assert.ok(!/<table class="data observations"/.test(page.text), 'no observations table');
         assert.ok(!/<data value=/.test(page.text), 'no <data> value element');
         const json = (await t.get('/i/ACME.json')).json();
