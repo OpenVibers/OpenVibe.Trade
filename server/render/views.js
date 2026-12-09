@@ -478,7 +478,8 @@ ${sourcesTable(sources, { caption: 'Sources and their freshness, computed with t
 
 function watchlistsPage({ viewer, lists, rules, deliveries, csrf, loginHref, defaultAudience = 'private', notice: n }) {
     if (!viewer || viewer.kind !== 'user' || !viewer.subject) {
-        return html`<h1>Watchlists</h1><p>Watchlists and alerts are private to your OpenVibe account. <a href="${loginHref}">Sign in</a> to see yours.</p>`;
+        // UI note #152 (12-08): the one action is a button, not a link in the sentence.
+        return html`<h1>Watchlists</h1><p>Watchlists and alerts are private to your OpenVibe account.</p><p><a class="btn btn-primary" href="${loginHref}">Sign in to see yours</a></p>`;
     }
     const audienceText = { private: 'Only me', people: 'Specific people', link: 'Anyone with the link', public: 'Everyone' };
     const defaultOptions = ['private', 'people', 'link']
@@ -506,17 +507,17 @@ ${w.items.map((it) => html`<tr><td><a href="${new URL(it.instrument.url).pathnam
     return html`<h1>Your watchlists <span class="badge">Only me by default</span></h1>
 <p class="muted">Only you can see this page. It is never cached by shared caches, indexed or listed anywhere.</p>
 ${notice(n)}
+<form method="post" action="/watchlists" class="card wl-create">${csrfField(csrf)}
+  <label for="wl-name">Name of a new watchlist</label><input id="wl-name" name="name" maxlength="80" required placeholder="Tech I follow">
+  <button type="submit">Create the watchlist</button></form>
+${listHtml}
 <section class="card" aria-labelledby="new-list-h">
-<h2 id="new-list-h">New watchlists</h2>
+<h2 id="new-list-h">Sharing for new watchlists</h2>
 <form method="post" action="/watchlists/defaults" class="inline-form">${csrfField(csrf)}
-  <label>Who can open a new watchlist <select name="audience">${defaultOptions}</select></label>
-  <label><input type="checkbox" name="apply_all" value="1"> Apply to all my existing watchlists</label>
+  <label>New watchlists start as <select name="audience">${defaultOptions}</select></label>
+  ${lists.length ? html`<label><input type="checkbox" name="apply_all" value="1"> Apply to all my existing watchlists</label>` : ''}
   <button type="submit">Save</button></form>
 <p class="muted">A watchlist's Share button changes just that one. Your watchlists are never listed; a shared list is readable only by whoever holds the link or the people you add.</p></section>
-${listHtml}
-<form method="post" action="/watchlists" class="card">${csrfField(csrf)}
-  <label for="wl-name">New watchlist</label><input id="wl-name" name="name" maxlength="80" required>
-  <button type="submit">Create</button></form>
 <h2>Your alerts</h2>
 ${rules.length ? html`<table tabindex="0" class="data"><thead><tr><th scope="col">Instrument</th><th scope="col">Condition</th><th scope="col">Created</th><th scope="col"></th></tr></thead><tbody>${ruleRows}</tbody></table>`
         : html`<p class="empty">No alerts. Create one from an instrument’s page.</p>`}
