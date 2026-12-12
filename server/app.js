@@ -210,7 +210,7 @@ async function createApp(opts = {}) {
                 // The navbar's Messages count asks Chat (openvibe-shared 4.130.0).
                 connectSrc: ["'self'", 'https://openvibe.chat', 'https://openvibe.network', 'https://openvibe.events', 'https://cloudflareinsights.com'],
                 // TradingView's own charts for stocks (render/tradingview.js): their frame, their numbers, their name.
-                frameSrc: ["'self'", 'https://openvibe.network', 'https://www.tradingview-widget.com'],
+                frameSrc: ["'self'", 'https://openvibe.network', 'https://openvibe.chat', 'https://www.tradingview-widget.com'],
                 frameAncestors: ["'self'"],
                 objectSrc: ["'none'"],
                 baseUri: ["'self'"],
