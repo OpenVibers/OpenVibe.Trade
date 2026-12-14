@@ -113,7 +113,7 @@ ${rights.may(quote.source, 'pass_on') ? html`<p class="muted">History: <a href="
 const SOURCES = { coingecko: 'CoinGecko', massive: 'Massive, the day\'s close' };
 
 const STYLES = `${tradingview.STYLES}.mk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:0 1.2rem}.mk-two>section{min-width:0}
-.mk-up{color:#30a46c;font-variant-numeric:tabular-nums}.mk-down{color:#e5484d;font-variant-numeric:tabular-nums}.mk-flat{color:var(--muted,#6b7280)}
+.mk-up{color:var(--success-text,#30a46c);font-variant-numeric:tabular-nums}.mk-down{color:var(--danger-text,#e5484d);font-variant-numeric:tabular-nums}.mk-flat{color:var(--muted,#6b7280)}
 .mk-big{font-size:1.6rem;font-weight:700;font-variant-numeric:tabular-nums;margin-right:.4rem}.mk-now{display:flex;flex-wrap:wrap;align-items:baseline;gap:.35rem .6rem;margin:.2rem 0}
 .mk-cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.8rem}
 .mk-cards li{border:1px solid var(--line,rgba(127,127,127,.25));border-radius:.8rem;padding:.8rem 1rem;display:grid;gap:.3rem}.mk-cards a{display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem .6rem;text-decoration:none;color:inherit}
