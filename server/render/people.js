@@ -170,7 +170,7 @@ const STYLES = `
 .pp-signals{list-style:none;margin:0;padding:0;display:grid;gap:.5rem}.pp-signals li{display:flex;gap:.6rem;align-items:baseline;padding:.55rem .7rem;border-radius:.6rem;border:1px solid var(--line,rgba(127,127,127,.25))}
 .pp-signals li.is-sell{border-left:4px solid #e5484d}.pp-signals li.is-buy{border-left:4px solid #30a46c}.pp-signals time{font-variant-numeric:tabular-nums;color:var(--muted,#6b7280);flex:none}
 .pp-scroll{overflow-x:auto;overflow-y:hidden;max-width:100%}.pp-table{border-collapse:collapse;width:100%;font-size:.92rem}.pp-table th,.pp-table td{padding:.45rem .55rem;border-bottom:1px solid var(--line,rgba(127,127,127,.2));text-align:left;white-space:nowrap}
-.pp-table .num{text-align:right;font-variant-numeric:tabular-nums}.pp-table tr.is-sell td:nth-child(4){color:#e5484d}.pp-table tr.is-buy td:nth-child(4){color:#30a46c}.pp-table small{color:var(--muted,#6b7280)}
+.pp-table .num{text-align:right;font-variant-numeric:tabular-nums}.pp-table tr.is-sell td:nth-child(4){color:var(--danger-text,#e5484d)}.pp-table tr.is-buy td:nth-child(4){color:var(--success-text,#30a46c)}.pp-table small{color:var(--muted,#6b7280)}
 .pp-total{font-size:1.1rem}.pp-total strong{font-size:1.6rem;margin-right:.4rem}.pp-people,.pp-holdings{margin:0;padding-left:1.1rem;display:grid;gap:.35rem}.pp-people small,.pp-holdings small{color:var(--muted,#6b7280)}
 @media (max-width:40rem){.pp-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .pp-table,.pp-table tbody,.pp-table tr,.pp-table td{display:block}.pp-table tr{padding:.55rem 0;border-bottom:1px solid var(--line,rgba(127,127,127,.25))}
