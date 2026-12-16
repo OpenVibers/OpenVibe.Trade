@@ -8,5 +8,5 @@ const path = require('path');
 const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'trade.css'), 'utf8');
 const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
 assert.match(coarse, /\.mk-table td a \{ position: relative; \}/);
-assert.match(coarse, /\.mk-table td a::after \{ content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; \}/);
+assert.match(coarse, /\.mk-table td a::after \{ content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; \}/);
 console.log('market-table-taps: a market table\'s names reach 44 px of tap on a phone');
