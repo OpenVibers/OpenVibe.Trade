@@ -27,6 +27,20 @@ assert.strictEqual(namesSubject('Alcoa (AA) stock insiders', 'Visiting Alcoa, Te
 assert.strictEqual(namesSubject('"Jane Doe" Acme shares', 'Doe buys more Acme', ''), true);
 assert.strictEqual(namesSubject('"Jane Doe" Acme shares', 'Acme quarterly results', ''), false);
 
+// An insider needs their company, a filing or an officer's title as well (12-16, UI note #1455: four pages about the
+// astronaut John Glenn under IRADIMED's John Glenn).
+const glenn = '"John Glenn" IRADIMED shares';
+assert.strictEqual(namesSubject(glenn, 'John Glenn | PBS News', 'PBS NewsHour got the chance to fly with his boyhood hero, astronaut and pilot John Glenn'), false, 'the astronaut');
+assert.strictEqual(namesSubject(glenn, 'John Glenn | Latest News, Photos & Videos | WIRED', ''), false, 'a topic page');
+assert.strictEqual(namesSubject(glenn, 'IRADIMED reports results', 'CFO John Glenn said'), true, 'the company');
+assert.strictEqual(namesSubject(glenn, 'Glenn sold 2,000 shares', ''), true, 'a sale of shares');
+assert.strictEqual(namesSubject(glenn, 'John Glenn files Form 4', 'An SEC filing shows'), true, 'a filing');
+assert.strictEqual(namesSubject('"Lourenco Goncalves" CLEVELAND-CLIFFS shares', 'Cleveland-Cliffs CEO Lourenco Goncalves on steel', ''), true, 'a hyphenated company');
+assert.strictEqual(namesSubject('"Thomas M Siebel" C3.ai, shares', 'C3 AI - Wikipedia', 'Founded by Tom Siebel'), true, 'a company written apart');
+assert.strictEqual(namesSubject('"Olivier Bron" Macy\'s, shares', "Bloomingdale's CEO Olivier Bron on the retailer", ''), true, 'an officer');
+assert.strictEqual(namesSubject('"Charles C Miller III" BKV shares', 'Charles III - Wikipedia', 'King of the United Kingdom'), false, 'a namesake');
+assert.strictEqual(namesSubject('"Nancy Pelosi" representative stock trades', 'Pelosi discloses new trades', ''), true, 'a member of Congress by the name');
+
 // A query of another shape is not judged.
 assert.strictEqual(namesSubject('some other query', 'anything', ''), true);
 console.log('news-names-subject: only results that name their subject are kept and shown');
