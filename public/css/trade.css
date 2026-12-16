@@ -156,6 +156,10 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
      reaches 10 px above and below each name, and nothing in the row moves. */
   .mk-table td a { position: relative; }
   .mk-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  /* The AI brief's citations (12-16, UI note #1459: [1] was 16 x 18 px on /i/AAME): a 44 px tall tap around each, a
+     little wider than its number, and nothing moves. */
+  a.cite { position: relative; display: inline-block; }
+  a.cite::after { content: ''; position: absolute; left: -6px; right: -6px; top: -13px; bottom: -13px; }
 }
 
 /* Pick: on a phone every pane is shown, stacked, each with its own heading; the chips are a row of links that
