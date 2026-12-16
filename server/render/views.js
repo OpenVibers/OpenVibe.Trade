@@ -184,9 +184,9 @@ function instrumentsTable({ instruments, latest = new Map(), latestDocs = new Ma
             : html`<td><span class="muted">on the SEC's company list</span></td>`);
     const rows = instruments.map((i) => html`<tr>
         <td><a href="${urls.path.instrument(i)}"><strong>${i.symbol}</strong></a></td>
-        <td>${i.name}</td><td>${i.kind}</td>${exchanges ? html`<td>${i.exchange || html`<span class="muted">not recorded</span>`}</td>` : ''}${latestCell(i, latest.get(i.id), latestDocs.get(i.id))}
+        <td>${i.name}<span class="it-sub muted">${i.kind}${i.exchange ? ` · ${i.exchange}` : ''}</span></td><td class="it-kind">${i.kind}</td>${exchanges ? html`<td class="it-exch">${i.exchange || html`<span class="muted">not recorded</span>`}</td>` : ''}${latestCell(i, latest.get(i.id), latestDocs.get(i.id))}
     </tr>`);
-    return html`<table tabindex="0" class="data">${caption ? html`<caption>${caption}</caption>` : ''}<thead><tr><th scope="col">Symbol</th><th scope="col">Name</th><th scope="col">Kind</th>${exchanges ? html`<th scope="col">Exchange</th>` : ''}<th scope="col">Latest</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return html`<table tabindex="0" class="data it-table">${caption ? html`<caption>${caption}</caption>` : ''}<thead><tr><th scope="col">Symbol</th><th scope="col">Name</th><th scope="col" class="it-kind">Kind</th>${exchanges ? html`<th scope="col" class="it-exch">Exchange</th>` : ''}<th scope="col">Latest</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 /** /instruments: every instrument, the newest filing or figure first (the old front page's list). */
