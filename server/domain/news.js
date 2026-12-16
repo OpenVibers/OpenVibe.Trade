@@ -17,6 +17,28 @@ const EVERY_MS = 6 * 3_600_000;
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
 const day = (v) => { const t = Date.parse(String(v || '')); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
 
+const escRe = (v) => String(v).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const GENERIC = new Set(['inc', 'corp', 'corporation', 'holdings', 'ltd', 'plc', 'co', 'group', 'trust', 'company', 'the', 'and', 'of', 'reit']);
+/**
+ * Whether a result names the subject its search was for (12-16, UI note #1373: SEVN's first six results were the 1995
+ * film Seven and the number 7). From the query it was found by: a quoted person or member by their last name; an issuer
+ * by the first two words of its name, or its ticker in capitals (a ticker of one or two letters only after $, "(" or a
+ * market). A query of another shape is not judged.
+ */
+function namesSubject(query, title, snippet) {
+    const q = String(query || '').trim(), text = `${title || ''} ${snippet || ''}`;
+    const quoted = /"([^"]+)"/.exec(q);
+    if (quoted) { const last = quoted[1].trim().split(/\s+/).pop(); return !!last && new RegExp(`\\b${escRe(last)}\\b`, 'i').test(text); }
+    const m = /^(.*?)\s*(?:\(([A-Z][A-Z0-9.-]{0,6})\))?\s*stock insiders$/.exec(q);
+    if (!m) return true;
+    const name = (m[1] || '').trim();
+    const sym = m[2] || (/^[A-Z][A-Z0-9.-]{0,6}$/.test(name) ? name : '');
+    const words = name === sym ? [] : name.toLowerCase().split(/[^a-z0-9&]+/).filter((w) => w && !GENERIC.has(w)).slice(0, 2);
+    const nameHit = words.length > 0 && new RegExp(`\\b${words.map(escRe).join('\\W+')}\\b`, 'i').test(text);
+    const symHit = !!sym && (sym.length > 2 ? new RegExp(`\\b${escRe(sym)}\\b`).test(text) : new RegExp(`(?:\\$|\\(|(?:NASDAQ|NYSE|AMEX)\\s*:\\s*)${escRe(sym)}\\b`).test(text));
+    return nameHit || symHit;
+}
+
 function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
     const { db } = store;
     const q = {
@@ -68,6 +90,7 @@ function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
         let kept = 0;
         for (const x of results.slice(0, 8)) {
             if (!x || typeof x.url !== 'string' || !/^https:\/\//.test(x.url) || !x.title) continue;
+            if (!namesSubject(query, x.title, x.excerpt || x.snippet)) continue;
             const got = await q.keep.get({ id: newId('tnw', store.now()), kind: s.kind, key: s.key, url: x.url.slice(0, 1000), title: String(x.title).slice(0, 300), host: host(x.url),
                 snippet: String(x.excerpt || x.snippet || '').slice(0, 500) || null, published: day(x.published), query, at: store.now() });
             if (got) kept++;
@@ -86,17 +109,17 @@ function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
 
     const view = (r) => ({ title: r.title, url: r.url, source: r.source_host, snippet: r.snippet, published: r.published, found_at: new Date(Number(r.found_at)).toISOString(),
         subject: { kind: r.subject_kind, key: r.subject_key, ...(r.name ? { name: r.name, slug: r.slug } : {}), ...(r.symbol ? { symbol: r.symbol } : {}) } });
-    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit)).map(view);
-    const forMember = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'congress' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(String(id), limit)).map(view);
-    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit)).map(view);
+    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+    const forMember = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'congress' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(String(id), limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
     async function recent({ limit = 50 } = {}) {
         return (await db.prepare(`SELECT n.*, COALESCE(p.name, cm.name) AS name, COALESCE(p.slug, cm.slug) AS slug, COALESCE(i.symbol, NULL) AS symbol FROM trade_news n
               LEFT JOIN trade_people p ON n.subject_kind = 'person' AND p.id = n.subject_key
               LEFT JOIN trade_congress_members cm ON n.subject_kind = 'congress' AND cm.id::text = n.subject_key
               LEFT JOIN trade_instruments i ON n.subject_kind = 'issuer' AND i.cik = n.subject_key
-             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(200, limit))).map(view);
+             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(600, limit * 3))).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
     }
     return { due, queryOf, searchFor, tick, forPerson, forIssuer, forMember, recent };
 }
 
-module.exports = { createNews };
+module.exports = { namesSubject, createNews };
