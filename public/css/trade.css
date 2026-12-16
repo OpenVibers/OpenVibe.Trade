@@ -166,15 +166,15 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
   .tr-more-rates summary { min-height: 44px; }
   .tr-more { position: relative; }
   .tr-more::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
-  .tr-card-top a { position: relative; display: inline-block; }
-  .tr-card-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
+  .tr-card-top a { position: relative; display: inline-block; min-width: 44px; }
+  .tr-card-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
   .tr-rate-top a { position: relative; }
   .tr-rate-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   table.data a { display: inline-block; min-height: 44px; }
   /* The market tables' names (12-16, UI note #1331: Bitcoin, Tether and the rest were 24 px tall on /crypto): the tap
      reaches 10 px above and below each name, and nothing in the row moves. */
   .mk-table td a { position: relative; }
-  .mk-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  .mk-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   /* The AI brief's citations (12-16, UI note #1459: [1] was 16 x 18 px on /i/AAME): a 44 px tall tap around each, a
      little wider than its number, and nothing moves. */
   a.cite { position: relative; display: inline-block; }
@@ -183,7 +183,7 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
      #1566, #1567: 24 px tall on a phone): the tap reaches 10 px above and below each link, and nothing in the row
      moves. */
   .pp-table td a { position: relative; }
-  .pp-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  .pp-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   /* The Congress filter chips (36 px tall): the tap reaches 5 px above and below each chip, 44 px in all, and the rows
      keep 10 px between them so one chip's tap never covers the next row. */
   nav.cg-chips { row-gap: 10px; }
