@@ -34,8 +34,10 @@ const PER_SERIES = 7;
 const FALLBACK_GRACE_MS = 30 * 60 * 1000;   // after the batch deadline, give OpenVibe.AI's reroute half an hour
 
 // A figure the model garbled ("6,326,? (2024-12-31)", UI note #259, 12-08) is never printed as if it were a filed amount:
-// its sentence or point is left out, when a brief is kept and when one already kept is shown.
-const GARBLED = /\d[\d,.]*\?(?!\s*$)|\d,\?|\?\s*\(\d{4}-\d{2}-\d{2}\)/;
+// its sentence or point is left out, when a brief is kept and when one already kept is shown. So is one grouped wrongly,
+// a digit added or lost ("12,8310,000,000 USD" for 12,831,000,000, UI note #1418, 12-16): a group after a comma of four
+// or more digits, a first group of four or more before a whole group, or a short last group after whole ones.
+const GARBLED = /\d[\d,.]*\?(?!\s*$)|\d,\?|\?\s*\(\d{4}-\d{2}-\d{2}\)|\d,\d{4,}|(?<![\d.,])\d{4,},\d{3}(?!\d)|\d{1,3}(?:,\d{3})+,\d{1,2}(?![\d.])/;
 const withoutGarbled = (text) => String(text || '').split(/(?<=[.!])\s+/).filter((one) => !GARBLED.test(one)).join(' ');
 
 function createBriefs({ store, config, ctx, ai, log = console }) {

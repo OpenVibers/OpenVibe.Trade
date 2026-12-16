@@ -324,6 +324,14 @@ const quiet = { log() {}, warn() {}, error() {} };
         const { withoutGarbled, GARBLED } = require('../server/domain/briefs');
         assert.strictEqual(withoutGarbled('Revenue was $5.2 billion (2025-12-31).'), 'Revenue was $5.2 billion (2025-12-31).', 'a whole figure stays');
         assert.ok(!GARBLED.test('How much did it earn in 2025?'), 'a question is not a garbled figure');
+        // A figure grouped wrongly, a digit added or lost (UI note #1418: Alcoa's 12,831,000,000 USD as 12,8310,000,000).
+        assert.ok(GARBLED.test('Revenue (year) for 12 months to 2025-12-31 is 12,8310,000,000 USD.'), 'a four-digit group');
+        assert.ok(GARBLED.test('up from 11,8950,000,000 USD'), 'the year before too');
+        assert.ok(GARBLED.test('Cash was 1283,100,000 USD.'), 'a four-digit first group');
+        assert.ok(GARBLED.test('Cash was 1,283,10 USD.'), 'a short last group');
+        for (const whole of ['Revenue was 12,831,000,000 USD (2025-12-31).', 'Diluted EPS was 1.81 USD per share.', 'In 2025, 1,157,000,000 USD of net income.', 'Shares: 258,000,000 at 2026-09-30.', 'It rose 12.5% to 3,200.50 USD.'])
+            assert.ok(!GARBLED.test(whole), `a whole figure stays: ${whole}`);
+        assert.strictEqual(withoutGarbled('Revenue was 12,8310,000,000 USD. Net income was 1,157,000,000 USD.'), 'Net income was 1,157,000,000 USD.', 'only the wrong sentence goes');
     });
 
     await t.close();
