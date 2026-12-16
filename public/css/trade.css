@@ -168,6 +168,8 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
   .tr-more::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
   .tr-card-top a { position: relative; display: inline-block; }
   .tr-card-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
+  .tr-rate-top a { position: relative; }
+  .tr-rate-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
   table.data a { display: inline-block; min-height: 44px; }
   /* The market tables' names (12-16, UI note #1331: Bitcoin, Tether and the rest were 24 px tall on /crypto): the tap
      reaches 10 px above and below each name, and nothing in the row moves. */
@@ -182,12 +184,13 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
      moves. */
   .pp-table td a { position: relative; }
   .pp-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
-  /* The Congress filter chips (36 px tall): the tap reaches 4 px above and below each chip, 44 px in all. */
+  /* The Congress filter chips (36 px tall): the tap reaches 5 px above and below each chip, 44 px in all, and the rows
+     keep 10 px between them so one chip's tap never covers the next row. */
+  nav.cg-chips { row-gap: 10px; }
   .cg-chip { position: relative; }
-  .cg-chip::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
-  /* The page links (26 px tall): 46 px of tap around each number, and nothing moves. */
-  .ov-pagination a { position: relative; }
-  .ov-pagination a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  .cg-chip::after { content: ''; position: absolute; left: 0; right: 0; top: -5px; bottom: -5px; }
+  /* The page links and the Older link are 44 x 44 px targets on a phone. */
+  .ov-pagination a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 }
 
 /* Pick: on a phone every pane is shown, stacked, each with its own heading; the chips are a row of links that
