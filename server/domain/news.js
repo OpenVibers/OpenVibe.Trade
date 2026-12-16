@@ -25,10 +25,36 @@ const GENERIC = new Set(['inc', 'corp', 'corporation', 'holdings', 'ltd', 'plc',
  * by the first two words of its name, or its ticker in capitals (a ticker of one or two letters only after $, "(" or a
  * market). A query of another shape is not judged.
  */
+const FILING_CASED = /\b(?:SEC|Form 4)\b/;
+const FILING = /\b(?:insiders?|10b5-1)\b|\b(?:sells?|sold|buys?|bought|purchase[sd]?|acquire[sd]?)\b[^.]{0,40}\bshares\b/i;
+const OFFICER = /\b(?:CEO|CFO|COO|CTO|chief (?:executive|financial|operating|technology) officer|chair(?:man|woman)?|co-?founder|founder|board of directors)\b/i;
+const squash = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/**
+ * Whether a result about a person is about them as an insider: a filing's words, an officer's title, their company
+ * (a word of it, or its letters run together: "C3.ai" in "C3 AI", "CLEVELAND-CLIFFS" in "Cleveland-Cliffs"), or its
+ * ticker.
+ */
+function insiderContext(company, text) {
+    if (FILING_CASED.test(text) || FILING.test(text) || OFFICER.test(text)) return true;
+    const words = String(company || '').split(/[^A-Za-z0-9&]+/).filter((w) => w && !GENERIC.has(w.toLowerCase()));
+    const whole = squash(words.join(''));
+    if (whole.length >= 4 && squash(text).includes(whole)) return true;
+    return words.some((w) => (w.length >= 4 ? new RegExp(`\\b${escRe(w)}\\b`, 'i').test(text)
+        : new RegExp(`(?:\\$|\\(|(?:NASDAQ|NYSE|AMEX)\\s*:\\s*)${escRe(w)}\\b`).test(text)));
+}
+
 function namesSubject(query, title, snippet) {
     const q = String(query || '').trim(), text = `${title || ''} ${snippet || ''}`;
     const quoted = /"([^"]+)"/.exec(q);
-    if (quoted) { const last = quoted[1].trim().split(/\s+/).pop(); return !!last && new RegExp(`\\b${escRe(last)}\\b`, 'i').test(text); }
+    if (quoted) {
+        const last = quoted[1].trim().split(/\s+/).pop();
+        if (!last || !new RegExp(`\\b${escRe(last)}\\b`, 'i').test(text)) return false;
+        // An insider ("Name" Company shares) also needs their company or a filing in the result: the namesake's pages
+        // (12-16, UI note #1455: four John Glenn topic pages, the astronaut, under IRADIMED's John Glenn) say neither.
+        // A member of Congress ("Name" senator stock trades) is judged by the name.
+        const insider = /^\s*(.*?)\s*shares\s*$/.exec(q.slice(quoted.index + quoted[0].length));
+        return !insider || insiderContext(insider[1], text);
+    }
     const m = /^(.*?)\s*(?:\(([A-Z][A-Z0-9.-]{0,6})\))?\s*stock insiders$/.exec(q);
     if (!m) return true;
     const name = (m[1] || '').trim();
