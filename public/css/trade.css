@@ -40,6 +40,17 @@ tr.is-stale td, tr.is-stale th { background: rgba(245, 158, 11, .07); }
 .ai-brief .cite { font-size: .8rem; text-decoration: none; }
 /* The room the brief will take (about 100 characters a line, 45 on a phone), so the page does not move when it arrives. */
 .ai-brief.is-coming { box-sizing: border-box; min-height: calc(var(--chars, 800) * .27px + 190px); }
+/* The instruments table on a phone (12-16, UI note #1280: Latest was a sliver at 390 px): Kind and Exchange go under the
+   name as one small line, and Latest's label under its figure, so the table fits the screen. */
+.it-sub { display: none; }
+@media (max-width: 600px) {
+  table.data .it-kind, table.data .it-exch { display: none; }
+  table.data .it-sub { display: block; font-size: .8rem; }
+  /* The figure keeps one line; what it is goes under it and wraps. */
+  table.it-table td.num { white-space: normal; }
+  table.it-table td.num data { white-space: nowrap; }
+  table.it-table td.num .muted { display: block; font-size: .8rem; }
+}
 @media (max-width: 640px) { .ai-brief.is-coming { min-height: calc(var(--chars, 800) * .6px + 260px); } }
 .context-body { border-left: 3px solid var(--border-light, #2c3d5c); padding-left: 14px; }
 .disclosure { border: 1px solid var(--warning, #f59e0b); border-radius: 8px; padding: 6px 12px; }
