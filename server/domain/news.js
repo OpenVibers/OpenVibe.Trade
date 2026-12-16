@@ -76,6 +76,16 @@ function namesSubject(query, title, snippet) {
     return nameHit || symHit;
 }
 
+/**
+ * A quote or research page is not news (12-16, UI note #1488: /news listed an OKLO options chain, a stock grade and
+ * "Stock Price, Quote, News & Analysis" pages; about 1,380 such titles were stored): its title names a ticker page's
+ * parts, a price, a chart, an options chain, a grade, a forecast or price history.
+ */
+const QUOTE_PAGE = /\b(?:options?\s+chain|stock\s+(?:quote|grades?|rating|forecast)\b|(?:stock|share)\s+price\s*(?:[,&|—–-]|and\b|$)|price\s*(?:,|&|and)\s*(?:chart|news|quote|history)\b|price\s+(?:chart|history)\b|dividend\s+history|historical\s+(?:prices|data|calls)|earnings\s+(?:date|calendar))/i;
+function quotePage(title) { return QUOTE_PAGE.test(String(title || '')); }
+/** A result worth showing as news: it names its subject and is reporting, not a quote page. */
+function newsworthy(query, title, snippet) { return !quotePage(title) && namesSubject(query, title, snippet); }
+
 function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
     const { db } = store;
     const q = {
@@ -127,7 +137,7 @@ function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
         let kept = 0;
         for (const x of results.slice(0, 8)) {
             if (!x || typeof x.url !== 'string' || !/^https:\/\//.test(x.url) || !x.title) continue;
-            if (!namesSubject(query, x.title, x.excerpt || x.snippet)) continue;
+            if (!newsworthy(query, x.title, x.excerpt || x.snippet)) continue;
             const got = await q.keep.get({ id: newId('tnw', store.now()), kind: s.kind, key: s.key, url: x.url.slice(0, 1000), title: String(x.title).slice(0, 300), host: host(x.url),
                 snippet: String(x.excerpt || x.snippet || '').slice(0, 500) || null, published: day(x.published), query, at: store.now() });
             if (got) kept++;
@@ -146,17 +156,17 @@ function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
 
     const view = (r) => ({ title: r.title, url: r.url, source: r.source_host, snippet: r.snippet, published: r.published, found_at: new Date(Number(r.found_at)).toISOString(),
         subject: { kind: r.subject_kind, key: r.subject_key, ...(r.name ? { name: r.name, slug: r.slug } : {}), ...(r.symbol ? { symbol: r.symbol } : {}) } });
-    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
-    const forMember = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'congress' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(String(id), limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
-    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit * 3)).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+    const forMember = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'congress' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(String(id), limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
     async function recent({ limit = 50 } = {}) {
         return (await db.prepare(`SELECT n.*, COALESCE(p.name, cm.name) AS name, COALESCE(p.slug, cm.slug) AS slug, COALESCE(i.symbol, NULL) AS symbol FROM trade_news n
               LEFT JOIN trade_people p ON n.subject_kind = 'person' AND p.id = n.subject_key
               LEFT JOIN trade_congress_members cm ON n.subject_kind = 'congress' AND cm.id::text = n.subject_key
               LEFT JOIN trade_instruments i ON n.subject_kind = 'issuer' AND i.cik = n.subject_key
-             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(600, limit * 3))).filter((r) => namesSubject(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(600, limit * 3))).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
     }
     return { due, queryOf, searchFor, tick, forPerson, forIssuer, forMember, recent };
 }
 
-module.exports = { namesSubject, createNews };
+module.exports = { namesSubject, quotePage, newsworthy, createNews };
