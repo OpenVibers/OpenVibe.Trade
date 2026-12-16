@@ -25,4 +25,8 @@ const obs = [{ id: 'obs_1', metric: 'shares.outstanding', value: '1000', unit: '
 const full = String(instrumentPage(base(obs)));
 assert.ok(at(full, 'id="price-h"') < at(full, 'id="obs-h"'), 'the price before the sourced figures');
 assert.ok(at(full, 'id="obs-h"') < at(full, 'id="personal-h"'), 'sourced figures right after the price, before the watch prompt');
+// The one-tap buttons are kit.action forms: in a div, never a p, which a form would close early (12-16).
+const signedIn = String(instrumentPage({ ...base(obs), viewer: { kind: 'user', subject: 'usr_1' }, watchlists: [], csrf: 'tok' }));
+assert.ok(signedIn.includes('<div class="personal-actions">'), 'the watch and alert buttons sit in a div');
+assert.ok(!/<p[^>]*>[^<]*<form/.test(signedIn), 'no form inside a p');
 console.log('instrument-order: price first; sourced figures after it and before the watch prompt; an empty list lower down: passed');
