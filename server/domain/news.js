@@ -82,7 +82,11 @@ function namesSubject(query, title, snippet) {
  * parts, a price, a chart, an options chain, a grade, a forecast or price history.
  */
 const QUOTE_PAGE = /\b(?:options?\s+chain|stock\s+(?:quote|grades?|rating|forecast)\b|(?:stock|share)\s+price\s*(?:[,&|—–-]|and\b|$)|price\s*(?:,|&|and)\s*(?:chart|news|quote|history)\b|price\s+(?:chart|history)\b|dividend\s+history|historical\s+(?:prices|data|calls)|earnings\s+(?:date|calendar))/i;
-function quotePage(title) { return QUOTE_PAGE.test(String(title || '')); }
+// 12-16, UI notes #1519 and #1534 (rechecks of #1488): a ticker's other evergreen pages (a growth grade and its rates, the
+// latest stock analysis, "Latest News & Price"), a company's landing pages (its business units) and a bank's sign-in and
+// terms pages still came in as news. A page whose title is one of those is not news; a headline about them still is.
+const EVERGREEN_PAGE = /\b(?:growth\s+grade|grades?\s*(?:&|and)\s*rates?|latest\s+(?:stock\s+)?analysis|latest\s+news\s*(?:&|and)\s*price|(?:stock|price)\s+overview|rates?\s*(?:&|and)\s*terms|terms\s*(?:&|and)\s*conditions)\b|\bbusiness\s+units?\s*(?:$|[|—–-])|\b(?:\w+\s+)?(?:online\s+)?(?:banking\s+)?log\s?in(?:\s+page)?\s*(?:$|[|—–-])/i;
+function quotePage(title) { const t = String(title || ''); return QUOTE_PAGE.test(t) || EVERGREEN_PAGE.test(t); }
 /** A result worth showing as news: it names its subject and is reporting, not a quote page. */
 function newsworthy(query, title, snippet) { return !quotePage(title) && namesSubject(query, title, snippet); }
 
