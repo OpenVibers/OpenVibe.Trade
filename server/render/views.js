@@ -381,7 +381,7 @@ ${limits ? html`<p class="muted">An account can keep up to ${limits.watchlistsPe
     });
     return html`<section class="personal" aria-labelledby="personal-h"><h2 id="personal-h">Watch this instrument <span class="badge">private</span></h2>
 <p class="muted">One tap: keep ${instrument.symbol} on your watchlist, or get a notification for every new filing.${first ? html` The watchlist button adds it to “${first.name}”.` : html` The first tap starts a private watchlist called “Watching”.`}</p>
-<p class="personal-actions">${raw(oneWatch)} ${raw(oneAlert)}</p>
+<div class="personal-actions">${raw(oneWatch)} ${raw(oneAlert)}</div>
 ${raw(more)}
 <p class="muted">Alerts are delivered as OpenVibe notifications, once per triggering observation or document. No email is sent.</p>
 </section>`;
