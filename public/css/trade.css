@@ -153,6 +153,12 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 .tr-rate { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border, #1f2d47); background: var(--bg-card, #131c2e); min-width: 0; }
 .tr-rate p { margin: 0; overflow-wrap: anywhere; }
 .tr-rate-value data { font-size: 1.3rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A euro rate card never runs past its column (12-16, UI note #1585: a li.tr-rate reported past the right edge at 768 px):
+   the grid can shrink, a long word anywhere wraps, and the rest-currencies grid inside the closed details takes no
+   layout until a reader opens it (Chrome laid out the closed details' cards all the same). */
+.tr-rates { min-width: 0; max-width: 100%; }
+.tr-rate { max-width: 100%; overflow-wrap: anywhere; }
+.tr-more-rates:not([open]) > .tr-rates { display: none; }
 
 /* Touch targets on phones (fleet audit, 2026-10-29): touch pointers only. */
 @media (pointer: coarse) {
@@ -171,6 +177,17 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
      little wider than its number, and nothing moves. */
   a.cite { position: relative; display: inline-block; }
   a.cite::after { content: ''; position: absolute; left: -6px; right: -6px; top: -13px; bottom: -13px; }
+  /* The Congress and insider tables' links (12-16, UI notes #504, #771, #818, #1115, #1116, #1187, #1492, #1540-#1544,
+     #1566, #1567: 24 px tall on a phone): the tap reaches 10 px above and below each link, and nothing in the row
+     moves. */
+  .pp-table td a { position: relative; }
+  .pp-table td a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
+  /* The Congress filter chips (36 px tall): the tap reaches 4 px above and below each chip, 44 px in all. */
+  .cg-chip { position: relative; }
+  .cg-chip::after { content: ''; position: absolute; left: 0; right: 0; top: -4px; bottom: -4px; }
+  /* The page links (26 px tall): 46 px of tap around each number, and nothing moves. */
+  .ov-pagination a { position: relative; }
+  .ov-pagination a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
 }
 
 /* Pick: on a phone every pane is shown, stacked, each with its own heading; the chips are a row of links that
