@@ -33,8 +33,19 @@ function namesSubject(query, title, snippet) {
     if (!m) return true;
     const name = (m[1] || '').trim();
     const sym = m[2] || (/^[A-Z][A-Z0-9.-]{0,6}$/.test(name) ? name : '');
-    const words = name === sym ? [] : name.toLowerCase().split(/[^a-z0-9&]+/).filter((w) => w && !GENERIC.has(w)).slice(0, 2);
-    const nameHit = words.length > 0 && new RegExp(`\\b${words.map(escRe).join('\\W+')}\\b`, 'i').test(text);
+    // Two distinctive words of the name together; a name with one ("Porch Group") must appear whole, and a one-word name
+    // ("Alcoa") with a company word after it, so a namesake (PORCH Communities, a nonprofit) is not the company (12-16,
+    // UI note #1429).
+    const raw = name === sym ? [] : name.split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9&]/g, '')).filter(Boolean);
+    const words = raw.map((w) => w.toLowerCase()).filter((w) => !GENERIC.has(w));
+    const phrase = (list) => new RegExp(`\\b${list.map(escRe).join('\\W+')}\\b`, 'i');
+    const nameHit = words.length >= 2 ? phrase(words.slice(0, 2)).test(text)
+        : words.length === 1 && raw.length >= 2 ? (() => {
+            const i = raw.findIndex((w) => w.toLowerCase() === words[0]);
+            return phrase(i < raw.length - 1 ? raw.slice(i, i + 2) : raw.slice(i - 1, i + 1)).test(text);
+        })()
+            : words.length === 1 ? new RegExp(`\\b${escRe(words[0])}(?:'s)?\\s+(?:inc|corp|corporation|co|ltd|plc|group|holdings|stock|shares)\\b`, 'i').test(text)
+                : false;
     const symHit = !!sym && (sym.length > 2 ? new RegExp(`\\b${escRe(sym)}\\b`).test(text) : new RegExp(`(?:\\$|\\(|(?:NASDAQ|NYSE|AMEX)\\s*:\\s*)${escRe(sym)}\\b`).test(text));
     return nameHit || symHit;
 }
