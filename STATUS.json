@@ -13,7 +13,7 @@
   "shared": "openvibe-shared v4.461.0",
   "packages": [
     "openvibe-contracts v0.467.0",
-    "openvibe-publishing v1.7.0",
+    "openvibe-publishing v1.10.0",
     "openvibe-shared v4.461.0",
     "openvibe-sdk v0.216.0"
   ],

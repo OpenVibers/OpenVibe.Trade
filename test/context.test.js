@@ -129,6 +129,32 @@ const WORDS = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
         assert.strictEqual((await t.events('trade.index_document.deleted')).length, 1);
     });
 
+    await check('an unreviewed stub never publishes, gets indexed, or skips the review queue', async () => {
+        const stub = await t.instrument({ symbol: 'STUB', name: 'Stub Company' });
+        const draft = await t.get('/api/v1/instruments/STUB/context', {
+            as: ai, headers: { 'x-ov-origin': 'ai' },
+            json: {
+                workflow: { id: 'trade.summarize_market_context', run_id: 'run_01JABCDEFGHJKMNPQRSTVWXYZ1', version: 1 },
+                stub_provider: true, input_sources: [],
+                output: { summary: 'Synthetic fixture placeholder, not for publication.' },
+            },
+        });
+        assert.strictEqual(draft.status, 201, draft.text);
+        assert.strictEqual(draft.json().published, false);
+        assert.strictEqual(draft.json().revision.needs_review, true);
+        const revision = draft.json().revision.revision;
+        const queue = await t.get('/api/v1/review-queue', { as: t.editor });
+        assert.ok(queue.json().items.some((i) => i.id === stub.id && i.revision === revision));
+        const publish = await t.get(`/editor/i/STUB/context/${revision}/publish`, { as: t.editor, form: { _csrf: t.csrf(t.editor) } });
+        assert.strictEqual(publish.status, 303);
+        assert.match(errOf(publish), /review/i);
+        const page = await t.get('/i/STUB');
+        assert.match(page.headers.get('x-robots-tag') || '', /^noindex/);
+        assert.ok(!page.text.includes('Synthetic fixture placeholder'));
+        assert.ok(!(await t.get('/sitemaps/instruments.xml')).text.includes('/i/STUB'));
+        assert.ok(!(await t.events('trade.index_document.upserted')).some((e) => e.subject.id === stub.id));
+    });
+
     await check('the editor is for editors only; its pages are private and noindex', async () => {
         assert.strictEqual((await t.get('/editor', { as: t.alice })).status, 403);
         assert.strictEqual((await t.get('/editor')).status, 303);

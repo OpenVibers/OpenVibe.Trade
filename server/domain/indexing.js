@@ -32,6 +32,7 @@
 const seo = require('openvibe-publishing/seo');
 const hooks = require('openvibe-publishing/index-hooks');
 const authorship = require('openvibe-publishing/authorship');
+const EDITORIAL_POLICY = require('./editorial-policy');
 const ssr = require('openvibe-publishing/ssr');
 const { createPublication } = require('openvibe-publishing/publication');
 
@@ -74,7 +75,7 @@ function createIndexing({ store, config, ctx, indexnow }) {
         }
         const rec = rev ? rev.meta.authorship : null;
         const review = rev ? await store.reviews.latest(instrument.id, rev.number) : null;
-        const reviewedContext = Boolean(rec && authorship.canPublish(rec, review).ok);
+        const reviewedContext = Boolean(rec && authorship.canPublish(rec, review, EDITORIAL_POLICY).ok);
         const facts = {
             state: instrument.status === 'active' ? 'published' : 'unpublished',
             visibility: 'public',
@@ -86,7 +87,7 @@ function createIndexing({ store, config, ctx, indexnow }) {
         if (rec) Object.assign(facts, authorship.gateFacts(rec, review));
         const m = await latestMonetary.get(instrument.id);
         if (m) facts.price = { observedAt: m.observed_at };
-        return seo.evaluate(facts, { policy: { minWords: config.gate.minWords, priceMaxAgeMs: config.freshness.priceMaxAgeMs }, now });
+        return seo.evaluate(facts, { policy: { ...EDITORIAL_POLICY, minWords: config.gate.minWords, priceMaxAgeMs: config.freshness.priceMaxAgeMs }, now });
     }
 
     async function document(instrument, decision) {
