@@ -170,6 +170,7 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
   .tr-card-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: -10px; }
   .tr-rate-top a { position: relative; }
   .tr-rate-top a::after { content: ''; position: absolute; left: 0; right: 0; top: -11px; bottom: -11px; }
+  .tr-card-top a, .tr-rate-top a { display: inline-flex; align-items: center; min-height: 44px; }
   table.data a { display: inline-block; min-height: 44px; }
   /* The market tables' names (12-16, UI note #1331: Bitcoin, Tether and the rest were 24 px tall on /crypto): the tap
      reaches 10 px above and below each name, and nothing in the row moves. */
