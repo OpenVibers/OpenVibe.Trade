@@ -254,3 +254,6 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
   .cg-chip { display: inline-flex; align-items: center; min-height: 44px; }
   .pp-table td a { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* Task 144: Congress table links reach 44 px on touch */
+@media (pointer: coarse) { table td a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; } }
