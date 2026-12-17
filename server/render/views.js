@@ -461,7 +461,7 @@ ${d.price ? raw(String(require('./markets').priceSection(d.price))) : ''}
 ${briefPlace(instrument, d)}
 ${hasObservations ? observationsHtml : ''}
 ${personalTools(instrument, d)}
-${d.insiders ? raw(String(require('./people').issuerSection(d.insiders))) : ''}
+${d.insiders ? raw(String(require('./people').issuerSection(d.insiders, d.known))) : ''}
 ${d.holders && d.holders.length ? raw(String(require('./funds').holdersSection(d.holders))) : ''}
 ${d.congress && d.congress.length ? raw(String(require('./congress').companySection(d.congress))) : ''}
 ${hasObservations ? '' : observationsHtml}

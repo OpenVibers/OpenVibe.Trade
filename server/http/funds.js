@@ -9,10 +9,11 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/funds');
+const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
 
 function createFundsPages(ctx) {
-    const { funds, common, urls } = ctx;
+    const { funds, instruments, common, urls } = ctx;
     const router = express.Router();
     const listing = (path, words = 200) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: words }, { policy: { minWords: 0 } });
     define(router, 'get', '/funds', 'showFunds', async (req, res) => {
@@ -37,7 +38,7 @@ function createFundsPages(ctx) {
         common.page(req, res, {
             title: `${f.label}${f.manager ? ` (${f.manager})` : ''}: holdings`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
             description: `${f.label}'s portfolio from SEC Form 13F${f.report ? ` for the quarter to ${f.report.period}` : ''}: every holding, its weight, and what was bought and sold.`,
-            inlineStyles: [people.STYLES, views.STYLES], body: views.fundPage({ f }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.fundPage({ f, known: await instruments.existing(symbolsOf(f.positions, f.sold_out)) }),
         });
     });
     return router;

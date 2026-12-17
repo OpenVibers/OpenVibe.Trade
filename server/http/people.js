@@ -14,6 +14,7 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/people');
+const { symbolsOf } = require('../render/tickers');
 const { STYLES } = views;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,7 +29,7 @@ function filterOf(query) {
 }
 
 function createPeoplePages(ctx) {
-    const { people, common, urls } = ctx;
+    const { people, instruments, common, urls } = ctx;
     const router = express.Router();
     const listing = (path, words = 200) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: words }, { policy: { minWords: 0 } });
     const pub = (res, s = 120) => res.set('Cache-Control', `public, max-age=${s}`);
@@ -44,7 +45,7 @@ function createPeoplePages(ctx) {
             title: q ? `People named ${q}` : 'People and their stocks', canonical: urls.abs('/people'),
             decision: q ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/people'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/people'),
             description: 'Chief executives, directors and big owners from SEC filings: what they hold, what they buy and sell, and when they sell off.',
-            inlineStyles: [STYLES], body: views.peoplePage({ stats, sellers, buyers, signals, newest, q, found }),
+            inlineStyles: [STYLES], body: views.peoplePage({ stats, sellers, buyers, signals, newest, q, found, known: await instruments.existing(symbolsOf(sellers, buyers, signals, newest)) }),
         });
     });
 
@@ -65,7 +66,7 @@ function createPeoplePages(ctx) {
         common.page(req, res, {
             title: `${p.name}: stocks, trades and holdings`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
             description: `${p.name}${p.roles[0] ? `, ${p.roles[0].title || (p.roles[0].director ? 'director' : 'insider')} of ${p.roles[0].issuer}` : ''}: holdings, every trade reported to the SEC, and their portfolio from the filings.`,
-            inlineStyles: [STYLES], body: views.personPage({ p }),
+            inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) }),
         });
     });
 
@@ -83,7 +84,7 @@ function createPeoplePages(ctx) {
             title: 'Insider trades as they are filed', canonical: urls.abs('/insiders'),
             decision: plain ? listing('/insiders') : seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/insiders'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }),
             description: 'Insider buys and sells on the market from SEC Form 4 filings, newest first: who, which company, how many shares, at what price.',
-            inlineStyles: [STYLES], body: views.insidersPage({ rows, filter: f, next }),
+            inlineStyles: [STYLES], body: views.insidersPage({ rows, filter: f, next, known: await instruments.existing(symbolsOf(rows, [f])) }),
         });
     });
     define(router, 'get', '/insiders.json', 'showInsiderTradesJson', async (req, res) => {
@@ -104,7 +105,7 @@ function createPeoplePages(ctx) {
         common.page(req, res, {
             title: 'Signals from insider filings', canonical: urls.abs('/signals'), decision: kinds.length ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/signals'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/signals'),
             description: 'When insiders sell a big share of their stake, sell for the first time in years, sell together, or buy with their own money.',
-            inlineStyles: [STYLES], body: views.signalsPage({ list, kinds, next }),
+            inlineStyles: [STYLES], body: views.signalsPage({ list, kinds, next, known: await instruments.existing(symbolsOf(list)) }),
         });
     });
     define(router, 'get', '/news', 'showNews', async (req, res) => {
@@ -113,7 +114,7 @@ function createPeoplePages(ctx) {
         common.page(req, res, {
             title: 'News about the people and companies moving', canonical: urls.abs('/news'), decision: listing('/news'),
             description: 'News about insiders and companies with fresh signals from SEC filings, as OpenVibe.Exchange search finds it.',
-            inlineStyles: [STYLES], body: views.newsPage({ list }),
+            inlineStyles: [STYLES], body: views.newsPage({ list, known: await instruments.existing(symbolsOf(list.map((n) => n.subject))) }),
         });
     });
     define(router, 'get', '/signals.json', 'showSignalsJson', async (req, res) => {

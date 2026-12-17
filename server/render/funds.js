@@ -5,11 +5,15 @@
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { usd } = require('./people');
+const { hasPage } = require('./tickers');
 
 const fundHref = (f) => `/f/${Number(f.cik)}-${f.slug}`;
 const pct = (v) => `${(Number(v) * 100).toFixed(Number(v) >= 0.1 ? 1 : 2)}%`;
 const shares = (v) => (v == null ? '–' : Number(v).toLocaleString('en-US', { maximumFractionDigits: 0 }));
-const security = (p) => (p.ticker ? html`<a href="/i/${encodeURIComponent(p.ticker)}">${p.ticker}</a> <small>${p.name}</small>` : html`${p.name}`);
+// A ticker is a link only when Trade has a page for it (render/tickers.js); otherwise it is written as it stands.
+const security = (p, known) => (p.ticker
+    ? html`${hasPage(known, p.ticker) ? html`<a href="/i/${encodeURIComponent(p.ticker)}">${p.ticker}</a>` : p.ticker} <small>${p.name}</small>`
+    : html`${p.name}`);
 const CHANGE = { new: ['New', 'is-buy'], added: ['Added', 'is-buy'], reduced: ['Cut', 'is-sell'], same: ['Same', ''] };
 const DISCLAIMER = 'From SEC Form 13F as filed: holdings at the quarter\'s end, reported up to 45 days later. Information only; not investment advice.';
 
@@ -23,7 +27,7 @@ ${f.top.length ? html`<small class="fd-top">${raw(f.top.map((t) => html`${t.tick
 <p>As JSON: <a href="/api/v1/funds">/api/v1/funds</a></p>`;
 }
 
-function fundPage({ f }) {
+function fundPage({ f, known = null }) {
     const rep = f.report;
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Funds', url: '/funds' }, { name: f.label }]))}
 <h1>${f.label}</h1>
@@ -31,10 +35,10 @@ function fundPage({ f }) {
 ${rep ? html`<p class="pp-total"><strong>${usd(rep.value_usd)}</strong> <span>in ${rep.positions} holdings at the end of the quarter to ${rep.period}${f.previous ? `, from ${usd(f.previous.value_usd)} the quarter before` : ''}</span></p>
 <p class="muted">Filed ${rep.filed} · <a href="${rep.sec_url}" rel="noopener nofollow">the filing on SEC EDGAR</a> · SEC CIK ${f.cik}</p>
 <div class="pp-scroll" role="region" tabindex="0" aria-label="Holdings"><table class="pp-table"><thead><tr><th scope="col">Holding</th><th scope="col" class="num">Value</th><th scope="col" class="num">Weight</th><th scope="col" class="num">Shares</th><th scope="col">Since last quarter</th></tr></thead>
-<tbody>${f.positions.map((p) => html`<tr class="${(CHANGE[p.change] || [])[1] || ''}"><td data-label="Holding">${security(p)}${p.put_call ? html` <small class="fd-opt">${p.put_call === 'PUT' ? 'put options' : 'call options'}</small>` : ''}${p.title_class && !/^(COM|CL A|COMMON|CL B)$/.test(p.title_class) && !p.put_call ? html` <small>${p.title_class}</small>` : ''}</td>
+<tbody>${f.positions.map((p) => html`<tr class="${(CHANGE[p.change] || [])[1] || ''}"><td data-label="Holding">${security(p, known)}${p.put_call ? html` <small class="fd-opt">${p.put_call === 'PUT' ? 'put options' : 'call options'}</small>` : ''}${p.title_class && !/^(COM|CL A|COMMON|CL B)$/.test(p.title_class) && !p.put_call ? html` <small>${p.title_class}</small>` : ''}</td>
 <td class="num" data-label="Value">${usd(p.value_usd)}</td><td class="num" data-label="Weight">${pct(p.weight)}</td><td class="num" data-label="Shares">${shares(p.shares)}${p.share_type === 'PRN' ? ' principal' : ''}</td>
 <td data-label="Since last quarter">${p.change ? html`${CHANGE[p.change][0]}${p.shares_change_pct != null && p.change !== 'same' ? ` (${p.shares_change_pct > 0 ? '+' : ''}${p.shares_change_pct}%)` : ''}` : '–'}</td></tr>`)}</tbody></table></div>
-${f.sold_out.length ? html`<h2>Sold out since the quarter before</h2><ul class="pp-holdings">${f.sold_out.map((s) => html`<li>${security(s)}: ${shares(s.shares_before)} shares, ${usd(s.value_before_usd)}</li>`)}</ul>` : ''}`
+${f.sold_out.length ? html`<h2>Sold out since the quarter before</h2><ul class="pp-holdings">${f.sold_out.map((s) => html`<li>${security(s, known)}: ${shares(s.shares_before)} shares, ${usd(s.value_before_usd)}</li>`)}</ul>` : ''}`
         : html`<p class="empty">Its report has not been read yet.</p>`}
 <p><a href="${fundHref(f)}.json">This page as JSON</a></p>`;
 }
