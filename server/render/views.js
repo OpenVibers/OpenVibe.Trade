@@ -148,7 +148,7 @@ function tradeShowcase() {
     }) + showcase.features({
         title: 'What is here',
         items: [
-            { icon: 'ov:search', title: 'Find an instrument', text: 'By ticker, SEC CIK or company name. One match takes you straight there; several are listed, never guessed between.' },
+            { icon: 'ov:search', title: 'Find an instrument', text: 'By company name, ticker or SEC company ID (CIK). One match takes you straight there; several are listed, never guessed between.' },
             { icon: 'ov:history', title: 'The numbers from the filings', text: 'Revenue, net income, EPS, cash flow and the balance sheet, exactly as each company filed them with the SEC, each with its period and filing.' },
             { icon: 'ov:ai', title: 'AI briefs that cite', text: 'OpenVibe.AI reads only the numbers and filings on the page and writes a short brief; every point links to the figure it rests on. Labelled, never advice.' },
             { icon: 'ov:docs', title: 'Filings as they arrive', text: 'SEC filings gathered by OpenVibe.Sources with their publication and retrieval dates, and feeds in RSS, Atom and JSON.' },
@@ -195,7 +195,7 @@ function instrumentsPage({ page, urls, pager, latest, latestDocs }) {
 <h1>Companies and currencies</h1>
 <p class="lede">${page.total.toLocaleString('en-US')} instruments: US-listed companies from the SEC's own list and the currencies in the euro reference rates, the newest filing or figure first.</p>
 <form class="search" method="get" action="/resolve" role="search">
-  <label for="q">Find an instrument by ticker, CIK or company name</label>
+  <label for="q">Find an instrument by company name, ticker or SEC company ID (CIK)</label>
   <input id="q" name="q" type="search" maxlength="200" required>
   <button type="submit">Find</button>
 </form>
@@ -238,7 +238,7 @@ function resolvePage({ result, urls }) {
     return html`
 <h1>Find an instrument</h1>
 <form class="search" method="get" action="/resolve" role="search">
-  <label for="q">Ticker, CIK or company name</label>
+  <label for="q">Company name, ticker or SEC company ID (CIK)</label>
   <input id="q" name="q" type="search" maxlength="200" value="${result.query}" required>
   <button type="submit">Find</button>
 </form>
