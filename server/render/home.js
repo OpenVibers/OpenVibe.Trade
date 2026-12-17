@@ -196,7 +196,7 @@ function homePage(d, urls) {
     const hero = html`<section class="sc-hero sc-split tr-hero"><div class="sc-hero-main">
 <h1>The markets and the people<span class="sc-accent"> moving them</span></h1>
 <p class="sc-hero-lede">Who is selling and buying: CEOs and insiders from their SEC filings, with their portfolios and sell-off signals. Crypto, gold and silver, game economies, every SEC filing and the figures in it. Every number shows its source.</p>
-<form class="search tr-search" id="find" method="get" action="/resolve" role="search"><label class="sr-only" for="q">Find a company by ticker, CIK or name</label><input id="q" name="q" type="search" maxlength="200" required placeholder="Ticker, CIK or company name, like AAPL"><button type="submit">Find</button></form>
+<form class="search tr-search" id="find" method="get" action="/resolve" role="search"><label class="sr-only" for="q">Find a company by company name, ticker or SEC company ID (CIK)</label><input id="q" name="q" type="search" maxlength="200" required placeholder="Company name, ticker or SEC company ID (CIK), like AAPL"><button type="submit">Find</button></form>
 <div class="sc-actions"><a class="sc-btn sc-primary" href="/people">Who is selling</a><a class="sc-btn" href="/markets">Markets</a><a class="sc-btn" href="/filings">Latest filings</a></div>
 </div>
 <div class="sc-hero-aside">${stats([

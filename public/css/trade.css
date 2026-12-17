@@ -245,3 +245,6 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 @media (pointer: coarse) {
   .ai-brief .cite { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 }
+
+/* Task 119 (12-16): ticker and currency links keep a 44 px hit width on touch (#2156, #2233). */
+@media (pointer: coarse) { .tr-card-top a, .tr-rate-top a { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 48px; } }
