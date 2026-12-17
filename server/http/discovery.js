@@ -88,6 +88,19 @@ function createDiscovery(ctx) {
     const abs = urls.abs;
     const xml = (res, body, type = 'application/xml') => res.type(type).set('Cache-Control', cache.htmlHeaders({ maxAge: 300 })).send(body);
     const listing = (url) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: url, wordCount: 0 }, { policy: { minWords: 0 } });
+    const commandLine = () => {
+        const site = String(config.baseUrl).replace(/\/+$/, '');
+        return `## Command line
+
+Public instruments, documents, API paths and Markdown with curl and jq:
+
+\`\`\`sh
+curl -fsS "${site}/api/v1/instruments?limit=5" | jq '.instruments | map(.symbol)'
+curl -fsS "${site}/feed.json" | jq '.items | map({title, url})'
+curl -fsS "${site}/openapi.json" | jq '.paths | keys | length'
+curl -fsS -H "Accept: text/markdown" "${site}/" | head -20
+\`\`\``;
+    };
 
     // Every index candidate and its gate decision, for the sitemaps and /llms-full.txt: built INSTRUMENTS_PARALLEL at a
     // time, once for concurrent readers, reused for config.sitemapTtlMs. All at once, each crawler fetch of
@@ -137,7 +150,7 @@ function createDiscovery(ctx) {
     });
 
     define(router, 'get', '/llms.txt', 'llmsTxt', (_req, res) => {
-        res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(sharedSeo.llmsTxt({
+        const llms = sharedSeo.llmsTxt({
             name: SITE_NAME,
             // Each of this site's own pages is linked at its Markdown twin (AGT-5; openvibe-shared 4.108.0 leaves
             // files, /api/ and /.well-known/ paths and other sites' links as they are).
@@ -168,6 +181,12 @@ function createDiscovery(ctx) {
                     { title: 'Recent documents (RSS)', url: abs('/feed.xml'), note: 'per instrument, /i/<SYMBOL>/documents.xml, .atom and .json' },
                     { title: 'Atom', url: abs('/atom.xml') },
                 ] },
+                { title: 'API and agents', links: [
+                    { title: 'OpenAPI 3.1 document', url: abs('/openapi.json'), note: 'the public Trade API' },
+                    { title: 'Agent descriptor', url: abs('/.well-known/agent.json'), note: 'API, OpenAPI, MCP and policy' },
+                    { title: 'MCP servers', url: abs('/.well-known/mcp.json'), note: "Trade's MCP server and the OpenVibe network MCP server" },
+                    { title: 'The OpenVibe network for agents', url: 'https://openvibe.network/agents', note: 'every site and tool, MCP tools and CLI recipes' },
+                ] },
             ],
             // llmstxt.org's "## Optional": what an agent may skip when it needs a shorter context.
             optional: [
@@ -175,7 +194,11 @@ function createDiscovery(ctx) {
                 { title: 'robots.txt', url: abs('/robots.txt') },
                 { title: 'llms-full.txt', url: abs('/llms-full.txt'), note: 'the indexable instrument pages, one short summary each' },
             ],
-        }));
+        });
+        const body = llms.includes('\n## Optional\n')
+            ? llms.replace('\n## Optional\n', `\n${commandLine()}\n\n## Optional\n`)
+            : `${llms}\n${commandLine()}`;
+        res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(body);
     });
 
     // The full-text AI map: the llms.txt header, then a short summary of every indexable instrument
@@ -190,7 +213,12 @@ function createDiscovery(ctx) {
         const pages = [...PUBLIC_PAGES, ...legalPages()].map((p) => ({ url: abs(p.path), title: p.title, text: p.text }));
         res.type('text/plain').set('Cache-Control', cache.htmlHeaders({ maxAge: 3600 })).send(sharedSeo.llmsFull({
             site: SITE_NAME, summary: SITE_SUMMARY, base: config.baseUrl, maxBytes: 512 * 1024,
-            sections: [{ title: 'Pages', pages }, { title: 'Instruments', pages: instrumentsPages }],
+            sections: [
+                // Recipes first so the 512 KiB truncation drops pages, never the command line.
+                { title: 'Command line', pages: [{ title: 'curl and jq recipes', url: abs('/llms.txt'), text: commandLine().replace(/^## Command line\n\n/, '') }] },
+                { title: 'Pages', pages },
+                { title: 'Instruments', pages: instrumentsPages },
+            ],
         }));
     });
 
