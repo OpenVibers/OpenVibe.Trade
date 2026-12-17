@@ -6,6 +6,7 @@
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { usd, newsList, dossierSection } = require('./people');
+const { hasPage } = require('./tickers');
 
 const memberHref = (m) => `/congress/${Number(m.id)}-${m.slug || 'member'}`;
 const seat = (m) => {
@@ -21,15 +22,18 @@ const DISCLAIMER = 'From the periodic transaction reports members file under the
 const CHAMBER_WORDS = { house: 'House', senate: 'Senate' };
 const where = (m) => (m.chamber === 'senate' ? (m.state_dst ? `Senator for ${m.state_dst}` : 'Senator') : `Member of the House for ${seat(m)}`);
 const source = (m) => (m.chamber === 'senate' ? 'the Senate\'s eFD' : 'the Clerk');
-const company = (t) => (t.symbol ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a> <small>${t.asset}</small>` : html`${t.asset}${t.asset_type_label ? html` <small>${t.asset_type_label}</small>` : ''}`);
+// A ticker is a link only when Trade has a page for it (render/tickers.js); otherwise it is written as it stands.
+const company = (t, known) => (t.symbol
+    ? html`${hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : t.symbol} <small>${t.asset}</small>`
+    : html`${t.asset}${t.asset_type_label ? html` <small>${t.asset_type_label}</small>` : ''}`);
 const filedWords = (t) => (t.days_to_file == null ? t.filed : t.days_to_file > LATE_DAYS ? html`${t.filed} <small class="cg-late">${t.days_to_file} days after</small>` : html`${t.filed}`);
 
-function tradesTable(trades, { who = true } = {}) {
+function tradesTable(trades, { who = true, known = null } = {}) {
     if (!trades.length) return html`<p class="empty">No trades read yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Trades"><table class="pp-table"><thead><tr><th scope="col">Traded</th>${who ? html`<th scope="col">Member</th>` : html`<th scope="col">Owner</th>`}<th scope="col">Asset</th><th scope="col">Type</th><th scope="col" class="num">Amount</th><th scope="col">Reported</th></tr></thead>
 <tbody>${trades.map((t) => html`<tr class="${TONE[t.kind] || ''}"><td data-label="Traded">${t.traded_on || '–'}</td>
 ${who ? html`<td data-label="Member"><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)}${t.owner ? ` · ${t.owner_label.toLowerCase()}` : ''}</small></td>` : html`<td data-label="Owner">${t.owner_label}</td>`}
-<td data-label="Asset">${company(t)}</td><td data-label="Type">${t.kind_label}</td><td class="num" data-label="Amount">${range(t.amount_low, t.amount_high)}</td>
+<td data-label="Asset">${company(t, known)}</td><td data-label="Type">${t.kind_label}</td><td class="num" data-label="Amount">${range(t.amount_low, t.amount_high)}</td>
 <td data-label="Reported"><a href="${t.report_url}" rel="noopener nofollow">${filedWords(t)}</a></td></tr>`)}</tbody></table></div>`;
 }
 
@@ -39,7 +43,7 @@ function listHref({ side = '', chamber = '', page = 1 } = {}) {
     return `/congress${q.length ? `?${q.join('&')}` : ''}`;
 }
 
-function congressPage({ trades, popular, members, stats, late = [], side = '', chamber = '', page = 1, more = false }) {
+function congressPage({ trades, popular, members, stats, late = [], side = '', chamber = '', page = 1, more = false, known = null }) {
     const chip = (v, label) => html`<a class="cg-chip" href="${listHref({ side: v, chamber })}" aria-current="${side === v ? 'page' : 'false'}">${label}</a>`;
     const room = (v, label) => html`<a class="cg-chip" href="${listHref({ side, chamber: v })}" aria-current="${chamber === v ? 'page' : 'false'}">${label}</a>`;
     const s = stats || {};
@@ -47,16 +51,16 @@ function congressPage({ trades, popular, members, stats, late = [], side = '', c
 <h1>Congress's stock trades</h1>
 <p class="lede">What members of the House and senators bought and sold. ${DISCLAIMER}</p>
 ${s.trades ? html`<p class="pp-total"><strong>${Number(s.trades).toLocaleString('en-US')}</strong> <span>trades by ${s.members} members, from ${Number(s.read).toLocaleString('en-US')} reports${s.last_filed ? `; the newest filed ${s.last_filed}` : ''}${s.due ? ` (${s.due} more being read)` : ''}.</span></p>` : ''}
-${page === 1 && popular.length ? html`<section aria-labelledby="cg-pop"><h2 id="cg-pop">Most traded in the last 30 days</h2><ol class="pp-movers">${popular.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset} · ${x.members} member${x.members === 1 ? '' : 's'} · ${x.purchases} purchase${x.purchases === 1 ? '' : 's'}, ${x.sales} sale${x.sales === 1 ? '' : 's'}</small></li>`)}</ol></section>` : ''}
+${page === 1 && popular.length ? html`<section aria-labelledby="cg-pop"><h2 id="cg-pop">Most traded in the last 30 days</h2><ol class="pp-movers">${popular.map((x) => html`<li>${hasPage(known, x.symbol) ? html`<a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a>` : x.symbol} <small>${x.asset} · ${x.members} member${x.members === 1 ? '' : 's'} · ${x.purchases} purchase${x.purchases === 1 ? '' : 's'}, ${x.sales} sale${x.sales === 1 ? '' : 's'}</small></li>`)}</ol></section>` : ''}
 ${page === 1 && late.length ? html`<section aria-labelledby="cg-late"><h2 id="cg-late">Reported late</h2><p class="muted">Members whose trades were disclosed more than ${LATE_DAYS} days after they were made (the STOCK Act's limit), among the trades of the last year.</p><ol class="pp-movers">${late.map((x) => html`<li><a href="${memberHref(x.member)}">${x.member.name}</a> <small>${seat(x.member)} · ${x.late} of ${x.trades} trades late · the latest ${x.worst_days} days after</small></li>`)}</ol></section>` : ''}
 ${page === 1 && members.length ? html`<section aria-labelledby="cg-mem"><h2 id="cg-mem">The most active members, 90 days</h2><ol class="pp-movers">${members.map((x) => html`<li><a href="${memberHref(x.member)}">${x.member.name}</a> <small>${seat(x.member)} · ${x.trades} trades: ${x.purchases} purchases, ${x.sales} sales · ${range(x.amount_low, x.amount_high)} in all</small></li>`)}</ol></section>` : ''}
 <section aria-labelledby="cg-new"><h2 id="cg-new">${side === 'P' ? 'Purchases' : side === 'S' ? 'Sales' : 'Every trade'}${chamber ? ` in the ${CHAMBER_WORDS[chamber]}` : ''}, the newest reported first</h2>
 <nav class="cg-chips" aria-label="Show">${chip('', 'All')}${chip('P', 'Purchases')}${chip('S', 'Sales')}<span class="cg-gap" aria-hidden="true"></span>${room('', 'Both chambers')}${room('house', 'House')}${room('senate', 'Senate')}</nav>
-${tradesTable(trades)}
+${tradesTable(trades, { known })}
 <p>${page > 1 ? html`<a href="${listHref({ side, chamber, page: page - 1 })}">Newer</a> · ` : ''}${more ? html`<a href="${listHref({ side, chamber, page: page + 1 })}">Older</a> · ` : ''}As JSON: <a href="/api/v1/congress/trades${chamber ? `?chamber=${chamber}` : ''}">/api/v1/congress/trades</a></p></section>`;
 }
 
-function memberPage({ d, news = [], dossier = null }) {
+function memberPage({ d, news = [], dossier = null, known = null }) {
     const m = d.member;
     const p = d.trades.filter((t) => t.kind === 'P').length;
     const s = d.trades.filter((t) => t.kind === 'S' || t.kind === 'SP').length;
@@ -67,10 +71,10 @@ function memberPage({ d, news = [], dossier = null }) {
 ${dossierSection(dossier)}
 <p class="pp-total"><strong>${d.trades.length}</strong> <span>trades reported: ${p} purchases, ${s} sales${late ? `; ${late} reported more than ${LATE_DAYS} days after the trade` : ''}.</span></p>
 ${d.by_ticker.length ? html`<section aria-labelledby="cg-by"><h2 id="cg-by">By company</h2><div class="pp-scroll" role="region" tabindex="0" aria-label="By company"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Trades</th><th scope="col" class="num">Bought</th><th scope="col" class="num">Sold</th><th scope="col">Last</th></tr></thead>
-<tbody>${d.by_ticker.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.asset}</small></td><td class="num" data-label="Trades">${x.trades}</td>
+<tbody>${d.by_ticker.map((x) => html`<tr><td data-label="Company">${hasPage(known, x.symbol) ? html`<a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a>` : x.symbol} <small>${x.asset}</small></td><td class="num" data-label="Trades">${x.trades}</td>
 <td class="num" data-label="Bought">${x.purchases ? range(x.purchased.low, x.purchased.high) : '–'}</td><td class="num" data-label="Sold">${x.sales ? range(x.sold.low, x.sold.high) : '–'}</td><td data-label="Last">${x.last || '–'}</td></tr>`)}</tbody></table></div></section>` : ''}
 ${news.length ? html`<section aria-labelledby="cg-news"><h2 id="cg-news">In the news</h2>${newsList(news)}<p class="muted">What OpenVibe Exchange's news search found about them, newest first.</p></section>` : ''}
-<section aria-labelledby="cg-all"><h2 id="cg-all">Every trade</h2>${tradesTable(d.trades, { who: false })}</section>
+<section aria-labelledby="cg-all"><h2 id="cg-all">Every trade</h2>${tradesTable(d.trades, { who: false, known })}</section>
 ${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Reports</h2><ul class="pp-holdings">${d.filings.map((f) => html`<li><a href="${f.url}" rel="noopener nofollow">Filed ${f.filed}</a> <small>${f.status === 'read' ? `${f.rows} row${f.rows === 1 ? '' : 's'}` : f.status === 'scanned' ? `a scanned paper report: read it at ${source(m)}` : f.status === 'due' ? 'not read yet' : 'could not be read'}</small></li>`)}</ul></section>` : ''}
 <p><a href="${memberHref(m)}.json">This page as JSON</a></p>`;
 }

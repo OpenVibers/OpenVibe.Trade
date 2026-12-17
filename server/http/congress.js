@@ -11,6 +11,7 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/congress');
+const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
 
 const PER_PAGE = 50;
@@ -18,7 +19,7 @@ const sideOf = (v) => (v === 'P' || v === 'S' ? v : '');
 const chamberOf = (v) => (v === 'house' || v === 'senate' ? v : '');
 
 function createCongressPages(ctx) {
-    const { congress, common, urls } = ctx;
+    const { congress, instruments, common, urls } = ctx;
     const router = express.Router();
     const listing = (path, words = 200) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: words }, { policy: { minWords: 0 } });
     define(router, 'get', '/congress', 'showCongress', async (req, res) => {
@@ -37,7 +38,8 @@ function createCongressPages(ctx) {
             title: side === 'P' ? `What ${who} is buying` : side === 'S' ? `What ${who} is selling` : chamber === 'senate' ? 'Senators\' stock trades' : chamber === 'house' ? 'The House\'s stock trades' : 'Congress\'s stock trades',
             canonical: urls.abs(views.listHref({ side, chamber, page })), decision: listing(path),
             description: 'What members of the House and senators bought and sold, from their STOCK Act reports: every trade with its range, the most traded companies and the most active members.',
-            inlineStyles: [people.STYLES, views.STYLES], body: views.congressPage({ trades: trades.slice(0, PER_PAGE), more: trades.length > PER_PAGE, popular, members, stats, late, side, chamber, page }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.congressPage({ trades: trades.slice(0, PER_PAGE), more: trades.length > PER_PAGE, popular, members, stats, late, side, chamber, page,
+                known: await instruments.existing(symbolsOf(trades, popular)) }),
         });
     });
     define(router, 'get', '/congress/:ref', 'showCongressMember', async (req, res) => {
@@ -56,7 +58,7 @@ function createCongressPages(ctx) {
         common.page(req, res, {
             title: `${d.member.name}: stock trades`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
             description: `${d.member.name} (${views.seat(d.member)}): every stock trade reported under the STOCK Act, by company, with each range and report.`,
-            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news, dossier }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news, dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
         });
     });
     return router;
