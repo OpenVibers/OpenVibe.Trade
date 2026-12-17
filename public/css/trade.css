@@ -248,3 +248,9 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 
 /* Task 119 (12-16): ticker and currency links keep a 44 px hit width on touch (#2156, #2233). */
 @media (pointer: coarse) { .tr-card-top a, .tr-rate-top a { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; min-width: 48px; } }
+
+/* Task 129 (12-16): Congress filters and row links are 44px high on touch (#1638, #1794). */
+@media (pointer: coarse) {
+  .cg-chip { display: inline-flex; align-items: center; min-height: 44px; }
+  .pp-table td a { display: inline-flex; align-items: center; min-height: 44px; }
+}
