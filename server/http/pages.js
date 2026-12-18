@@ -30,6 +30,7 @@ const home = require('../render/home');
 const { SITE_SUMMARY } = require('../render/layout');
 const { define } = require('./routes');
 const { createTtlCache } = require('./ttl-cache');
+const { symbolsOf } = require('../render/tickers');
 
 function createPages(ctx) {
     const { config, instruments, documents, reading, freshness, urls, watchlists, context, common, sync, observations } = ctx;
@@ -108,7 +109,7 @@ function createPages(ctx) {
                 seo.compact({ '@context': 'https://schema.org', '@type': 'WebSite', url: urls.abs('/'), name: 'OpenVibe.Trade', inLanguage: 'en', potentialAction: { '@type': 'SearchAction', target: `${urls.abs('/resolve')}?q={q}`, 'query-input': 'required name=q' } }),
                 home.faqJsonLd(faq),
             ],
-            body: home.homePage(data, urls),
+            body: home.homePage(data, urls, await instruments.existing(symbolsOf(sellers, buyers, signals, congressTrades))),
         });
     });
 
@@ -221,6 +222,7 @@ function createPages(ctx) {
         }
         const viewer = req.viewer;
         const signedIn = viewer.kind === 'user' && viewer.subject;
+        const insiders = instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null;
         common.page(req, res, {
             title: `${instrument.symbol} — ${instrument.name}`,
             description: `${instrument.name} (${instrument.symbol}): observations with their observation times and sources, filings and source freshness. Information only.`,
@@ -236,7 +238,7 @@ function createPages(ctx) {
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
                 brief: await ctx.briefs.latest(instrument),
-                insiders: instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null,
+                insiders, known: insiders ? await instruments.existing(symbolsOf(insiders.signals, insiders.rows)) : null,
                 holders: ctx.funds ? await ctx.funds.holders(instrument.symbol).catch(() => []) : [],
                 congress: ctx.congress && instrument.symbol ? await ctx.congress.symbol(instrument.symbol, { limit: 12 }).catch(() => []) : [],
                 price: await (async () => {

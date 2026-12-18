@@ -9,13 +9,13 @@
   "domain": "openvibe.trade",
   "scope": "informational only (ADR-025): no custody, no order execution, no escrow, no listings between users, no personalised advice",
   "contracts": "openvibe-contracts v0.467.0",
-  "sdk": "openvibe-sdk v0.216.0",
-  "shared": "openvibe-shared v4.462.0",
+  "sdk": "openvibe-sdk v0.219.0",
+  "shared": "openvibe-shared v4.464.0",
   "packages": [
     "openvibe-contracts v0.467.0",
     "openvibe-publishing v1.10.1",
-    "openvibe-shared v4.462.0",
-    "openvibe-sdk v0.216.0"
+    "openvibe-shared v4.464.0",
+    "openvibe-sdk v0.219.0"
   ],
   "capabilities": [
     "trade.instrument.resolve",
@@ -52,5 +52,5 @@
     "SDK outbox events and Search index documents",
     "per-actor limits (openvibe-sdk/limits)"
   ],
-  "updated": "2026-12-17"
+  "updated": "2026-12-18"
 }

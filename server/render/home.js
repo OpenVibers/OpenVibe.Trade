@@ -14,6 +14,7 @@ const showcase = require('openvibe-shared/showcase');
 const glyphs = require('openvibe-shared/glyphs');
 const { when, staleBadge, grouped, clip, formLabel, filingLine, instrumentsTable } = require('./views');
 const { pickBlock, foldBlock } = require('./short');
+const { hasPage } = require('./tickers');
 
 const count = (n) => Number(n).toLocaleString('en-US');
 
@@ -119,19 +120,19 @@ function faqJsonLd(items) {
  * The home's six kinds of market information, each one a pane of the pick block. A pane with nothing to show is left
  * out, so the chips and the rules that show them match the page.
  */
-function homePanes(d, urls) {
+function homePanes(d, urls, known = null) {
     const s = d.stats;
     const v = d.v2 || {};
     const people = require('./people');
     const mk = require('./markets');
     const games = require('./games');
-    const moverList = (list) => (list && list.length ? html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${people.personHref(m.person)}">${m.person.name}</a> ${m.symbol ? html`<a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a>` : ''} <strong>${people.usd(m.value_usd)}</strong> <small>${m.trades} trade${m.trades === 1 ? '' : 's'} · last ${m.last}</small></li>`)}</ol>` : '');
+    const moverList = (list) => (list && list.length ? html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${people.personHref(m.person)}">${m.person.name}</a> ${m.symbol ? (hasPage(known, m.symbol) ? html`<a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a>` : m.symbol) : ''} <strong>${people.usd(m.value_usd)}</strong> <small>${m.trades} trade${m.trades === 1 ? '' : 's'} · last ${m.last}</small></li>`)}</ol>` : '');
     const quoteRows = (list) => (list && list.length ? html`<ul class="mk-cards">${list.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}"><strong>${x.name}</strong><span class="mk-big">${mk.money(x.price)}</span>${x.change_24h_pct == null ? '' : html`<span class="${x.change_24h_pct >= 0 ? 'mk-up' : 'mk-down'}">${x.change_24h_pct >= 0 ? '+' : ''}${Number(x.change_24h_pct).toFixed(2)}%</span>`}</a></li>`)}</ul>` : '');
     const gameRows = (list, unit) => (list && list.length ? html`<ol class="pp-movers">${list.map((x) => html`<li><a href="${games.itemHref(x)}">${x.name}</a> <strong>${x.price == null ? '–' : `${Number(x.price).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`}</strong></li>`)}</ol>` : '');
     return [
         { id: 'selling', label: 'Selling now', html: section({ id: 'selling', title: 'Insiders selling the most', lede: 'Chief executives, directors and big owners, by what they sold on the market in the last 30 days, from their SEC filings.', more: { href: '/people', label: 'People' }, body: (v.sellers && v.sellers.length) ? html`${moverList(v.sellers)}${v.buyers && v.buyers.length ? html`<h3>Buying with their own money</h3>${moverList(v.buyers)}` : ''}` : '' }) },
-        { id: 'signals', label: 'Signals', html: section({ id: 'signals', title: 'Sell-off signals', lede: 'A big sale, most of a stake sold, several insiders selling one company, a buy with their own money.', more: { href: '/signals', label: 'Every signal' }, body: (v.signals && v.signals.length) ? html`<ul class="pp-signals">${v.signals.map((x) => html`<li><time datetime="${x.on}">${x.on}</time> <span>${people.signalWords(x)}</span></li>`)}</ul>` : '' }) },
-        { id: 'congress', label: 'Congress', html: section({ id: 'congress', title: 'What Congress is trading', lede: 'Members of the House, senators and the trades they report under the STOCK Act, the newest reported first; each amount is a range.', more: { href: '/congress', label: 'Congress' }, body: (v.congress && v.congress.length) ? html`<ol class="pp-movers">${v.congress.map((t) => html`<li><a href="/congress/${Number(t.member.id)}-${t.member.slug}">${t.member.name}</a> ${t.symbol ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : html`<span>${t.asset}</span>`} <strong>${t.kind_label.toLowerCase()}</strong> <small>${require('./congress').range(t.amount_low, t.amount_high)} · traded ${t.traded_on}, reported ${t.filed}</small></li>`)}</ol>` : '' }) },
+        { id: 'signals', label: 'Signals', html: section({ id: 'signals', title: 'Sell-off signals', lede: 'A big sale, most of a stake sold, several insiders selling one company, a buy with their own money.', more: { href: '/signals', label: 'Every signal' }, body: (v.signals && v.signals.length) ? html`<ul class="pp-signals">${v.signals.map((x) => html`<li><time datetime="${x.on}">${x.on}</time> <span>${people.signalWords(x, known)}</span></li>`)}</ul>` : '' }) },
+        { id: 'congress', label: 'Congress', html: section({ id: 'congress', title: 'What Congress is trading', lede: 'Members of the House, senators and the trades they report under the STOCK Act, the newest reported first; each amount is a range.', more: { href: '/congress', label: 'Congress' }, body: (v.congress && v.congress.length) ? html`<ol class="pp-movers">${v.congress.map((t) => html`<li><a href="/congress/${Number(t.member.id)}-${t.member.slug}">${t.member.name}</a> ${t.symbol ? (hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : html`<span>${t.symbol}</span>`) : html`<span>${t.asset}</span>`} <strong>${t.kind_label.toLowerCase()}</strong> <small>${require('./congress').range(t.amount_low, t.amount_high)} · traded ${t.traded_on}, reported ${t.filed}</small></li>`)}</ol>` : '' }) },
         { id: 'prices', label: 'Crypto and gold', html: section({ id: 'prices', title: 'Crypto, gold and silver', lede: html`Priced every few minutes. ${require('./markets').creditLine('coingecko')}.`, more: { href: '/markets', label: 'Markets' }, body: (v.crypto && v.crypto.length) || (v.metals && v.metals.length) ? html`${quoteRows([...(v.metals || []), ...(v.crypto || []).slice(0, 6)])}` : '' }) },
         { id: 'games', label: 'Game economies', html: section({ id: 'games', title: 'Game economies', lede: 'The most traded items inside games that publish their markets, in each game\'s own coin.', more: { href: '/games', label: 'Game economies' }, note: `${require('openvibe-sdk/data-rights').credit('hypixel').text}.`, body: (v.osrs && v.osrs.length) || (v.hypixel && v.hypixel.length) ? html`<div class="pp-grid"><div><h3>RuneScape Grand Exchange</h3>${gameRows(v.osrs, 'gp')}</div><div><h3>Hypixel SkyBlock bazaar</h3>${gameRows(v.hypixel, 'coins')}</div></div>` : '' }) },
         { id: 'briefs', label: 'AI briefs', html: section({ id: 'briefs', title: 'Latest AI briefs', lede: 'Short summaries of a company\'s latest numbers and filings, each point linked to the figure it rests on.', body: briefCards(d.briefs, urls), note: 'Written by OpenVibe.AI from SEC filings and the numbers in them, not reviewed by a person. Informational only; not investment advice.' }) },
@@ -191,7 +192,7 @@ ${marketBriefBody(b)}
  *      recent: [{ document, instrument }], forms: [{ form_type, count }],
  *      movers: { instruments, latest, latestDocs }, sync, faq }
  */
-function homePage(d, urls) {
+function homePage(d, urls, known = null) {
     const s = d.stats;
     const hero = html`<section class="sc-hero sc-split tr-hero"><div class="sc-hero-main">
 <h1>The markets and the people<span class="sc-accent"> moving them</span></h1>
@@ -219,7 +220,7 @@ ${raw(pickBlock({
         key: 'data',
         label: 'The market, by kind',
         head: 'The market, by kind',
-        panes: homePanes(d, urls),
+        panes: homePanes(d, urls, known),
     }))}
 <div class="tr-sec"><details class="tr-fold"><summary>What is here<span>companies, numbers, briefs, filings, alerts</span></summary>${raw(showcase.features({
         items: [

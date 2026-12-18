@@ -57,6 +57,9 @@ function createInstruments({ store }) {
     const q = {
         byId: db.prepare('SELECT * FROM trade_instruments WHERE id = ?'),
         bySymbol: db.prepare('SELECT * FROM trade_instruments WHERE symbol = ?'),
+        // Which of a list of symbols /i/:symbol answers for (existing()): the two lookups the route itself makes.
+        withPage: db.prepare(`SELECT symbol FROM trade_instruments WHERE symbol = ANY(?::text[])
+            UNION SELECT a.normalized FROM trade_instrument_aliases a JOIN trade_instruments i ON i.id = a.instrument_id WHERE a.kind = 'ticker' AND a.normalized = ANY(?::text[])`),
         byCik: db.prepare('SELECT * FROM trade_instruments WHERE cik = ?'),
         alias: db.prepare('SELECT DISTINCT i.* FROM trade_instrument_aliases a JOIN trade_instruments i ON i.id = a.instrument_id WHERE a.kind = ? AND a.normalized = ? ORDER BY i.symbol'),
         aliasesOf: db.prepare('SELECT kind, value, normalized, created_at FROM trade_instrument_aliases WHERE instrument_id = ? ORDER BY kind, normalized'),
@@ -126,6 +129,18 @@ function createInstruments({ store }) {
 
         get: async (id) => await q.byId.get(id) || null,
         bySymbol: async (symbol) => { const s = normSymbol(symbol); return s ? await q.bySymbol.get(s) || null : null; },
+        /**
+         * Which of these symbols have a page: /i/:symbol answers for them (their own instrument, or a ticker alias
+         * that redirects to one); every other symbol answers 404. One query for the whole list.
+         * → a Set of normalised symbols (see normSymbol).
+         */
+        async existing(symbols) {
+            const want = new Set();
+            for (const s of symbols || []) { const norm = normSymbol(s); if (norm) want.add(norm); }
+            if (!want.size) return new Set();
+            const list = [...want];
+            return new Set((await q.withPage.all(list, list)).map((r) => r.symbol));
+        },
         aliases: async (instrument) => await q.aliasesOf.all(instrument.id),
         active: async () => await q.active.all(),
         indexCandidates: async () => await q.indexCandidates.all(),
