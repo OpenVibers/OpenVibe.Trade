@@ -30,6 +30,7 @@ const { SITE_SUMMARY } = require('../render/layout');
 const { define } = require('./routes');
 const { createTtlCache } = require('./ttl-cache');
 const { symbolsOf } = require('../render/tickers');
+const REVIEW_POLICY = require('../domain/review-policy');
 
 function createPages(ctx) {
     const { config, instruments, documents, reading, freshness, urls, watchlists, context, common, sync, observations } = ctx;
@@ -120,7 +121,7 @@ function createPages(ctx) {
         const canonical = urls.abs(`/market/${brief.date}`);
         common.page(req, res, {
             title: `Market brief, ${brief.date}`, canonical,
-            decision: seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, ...ctx.marketBriefs.gateFacts(brief) }, { policy: { minWords: 0 } }),
+            decision: seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, ...ctx.marketBriefs.gateFacts(brief) }, { policy: { ...REVIEW_POLICY, minWords: 0 } }),
             description: `What changed across the US market on ${brief.date}, from the filings, figures and euro reference rates on OpenVibe.Trade. Written by OpenVibe.AI.`,
             body: home.marketBriefPage(brief),
         });
@@ -261,7 +262,7 @@ function createPages(ctx) {
         const total = await documents.count(instrument);
         const d = { brief, briefs: { canAsk: ctx.briefs.enabled }, hasDocuments: total > 0 };
         const canonical = urls.abs(`${urls.path.instrument(instrument)}/brief`);
-        const decision = seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, authorship: { mode: 'ai', reviewed: false } }, { policy: { minWords: 0 } });
+        const decision = seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, authorship: { mode: 'ai', reviewed: false } }, { policy: { ...REVIEW_POLICY, minWords: 0 } });
         if (req.query.part !== undefined) {
             common.cacheFor(req, res);
             return res.set('X-Robots-Tag', decision.robots).type('html').send(String(views.briefSection(instrument, d, { hasDocuments: total > 0 })));

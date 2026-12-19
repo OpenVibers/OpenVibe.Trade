@@ -19,6 +19,7 @@
  */
 const authorship = require('openvibe-publishing/authorship');
 const ssr = require('openvibe-publishing/ssr');
+const REVIEW_POLICY = require('./review-policy');
 const { ApiError } = require('../http/errors');
 const { iso, invalid } = require('./helpers');
 
@@ -193,7 +194,7 @@ function createContext({ store, config, ctx }) {
             const rev = await store.revisions.get(instrument.id, Number(number));
             if (!rev) throw new ApiError(404, 'revision.not_found', 'No such context revision');
             const rec = rev.meta.authorship;
-            const ok = authorship.canPublish(rec, await store.reviews.latest(instrument.id, rev.number));
+            const ok = authorship.canPublish(rec, await store.reviews.latest(instrument.id, rev.number), REVIEW_POLICY);
             if (!ok.ok) throw new ApiError(409, 'context.review_required', 'AI-generated context needs an approving review by a person before it is published');
             return await store.tx(async () => {
                 await setPublished.run(rev.number, store.now(), store.now(), instrument.id);
@@ -230,7 +231,7 @@ function createContext({ store, config, ctx }) {
             const items = [];
             for (const row of rows) {
                 const rec = row.meta && row.meta.authorship;
-                if (!rec || !authorship.needsReview(rec)) continue;
+                if (!rec || !authorship.needsReview(rec, REVIEW_POLICY)) continue;
                 const review = await store.reviews.latest(row.entity_id, row.number);
                 if (review) continue;
                 items.push({
@@ -277,7 +278,7 @@ function createContext({ store, config, ctx }) {
                 authorship: rec,
                 disclosure: rec ? authorship.disclosure(rec, review) : null,
                 review: review ? { decision: review.decision, reviewed_at: review.reviewedAt, reviewer: review.reviewer } : null,
-                needs_review: rec ? !authorship.canPublish(rec, review).ok : false,
+                needs_review: rec ? !authorship.canPublish(rec, review, REVIEW_POLICY).ok : false,
             };
         },
 
