@@ -16,6 +16,7 @@
  * A lower-case symbol or a ticker alias answers 301 to the canonical /i/:SYMBOL.
  */
 const express = require('express');
+const { firstQuery } = require('../first-query');
 const ovServe = require('openvibe-shared/serve');
 const showcase = require('openvibe-shared/showcase');
 const frame = require('openvibe-shared/frame');
@@ -64,8 +65,7 @@ function createPages(ctx) {
     const DAY = 24 * 3600 * 1000;
     const FEEDS = [{ type: 'rss', href: '/feed.xml', title: 'Recent documents (RSS)' }, { type: 'atom', href: '/atom.xml', title: 'Recent documents (Atom)' }, { type: 'json', href: '/feed.json', title: 'Recent documents (JSON Feed)' }];
 
-    // A repeated query parameter (?page=2&page=1) takes its first value, in HTML and in the Markdown twin alike (agent-pages mockReq).
-    const firstQuery = (v) => (Array.isArray(v) ? v[0] : v);
+    // A repeated/bracket/indexed query parameter takes its first value, in HTML and in the Markdown twin alike (server/first-query.js, shared with agent-pages).
 
     // The front page (render/home.js): the numbers, briefs, rates, reports, filings by form, newest filings and movers.
     define(router, 'get', '/', 'showHome', async (req, res) => {

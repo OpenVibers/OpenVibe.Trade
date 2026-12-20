@@ -35,15 +35,33 @@ function mockRes() {
     };
 }
 
+/** The extended-parse shape of a query string: repeated/bracket keys array, indexed keys object. */
+function qsShape(params) {
+    const out = {};
+    for (const [rawKey, value] of params) {
+        const m = /^([^[]+)(?:\[(\d*)\])?$/.exec(rawKey);
+        if (!m) { out[rawKey] = out[rawKey] === undefined ? value : [].concat(out[rawKey], value); continue; }
+        const [, key, idx] = m;
+        if (idx === undefined) out[key] = out[key] === undefined ? value : [].concat(out[key], value);
+        else if (idx === '') out[key] = [].concat(out[key] ?? [], value);
+        else {
+            if (!out[key] || typeof out[key] !== 'object' || Array.isArray(out[key])) out[key] = {};
+            out[key][idx] = value;
+        }
+    }
+    return out;
+}
+
 /** A request without a session, so the page renders signed out. */
 function mockReq(path, query) {
     const search = String(query || '');
     const url = path + (search ? `?${search}` : '');
     return {
         method: 'GET', url, originalUrl: url, path, baseUrl: '', params: {},
-        // First value wins, like the HTML handlers (firstQuery in http/pages.js): repeated
-        // parameters (?form=8-K&form=10-K) mean the same in HTML and in the twin.
-        query: Object.fromEntries([...new URLSearchParams(search)].reduce((m, [k, v]) => (k in Object.fromEntries(m) ? m : [...m, [k, v]]), [])),
+        // Shaped like the HTML handlers' extended query parse (server/first-query.js reads the
+        // same shapes): repeated and bracket keys collect into arrays, indexed keys into an
+        // indexed object, so ?form=, ?form[]=? and ?form[0]=? mean the same here as in HTML.
+        query: qsShape(new URLSearchParams(search)),
         headers: { host: 'localhost', accept: 'text/html' }, secure: false, protocol: 'http',
         hostname: 'localhost', socket: {}, cookies: {}, body: {},
         get(name) { const v = this.headers[String(name).toLowerCase()]; return v === undefined ? undefined : v; },
