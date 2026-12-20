@@ -98,6 +98,34 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
         assert.strictEqual(seenQuery && seenQuery.form, '8-K', 'twin request carried the form filter');
     });
 
+    await check('Markdown twins keep HTML parity: repeated params first-wins, errors and redirects are no twin', async () => {
+        let seen = null;
+        const r1 = { handle(req, res) { seen = req.query; res.send('<h1>x</h1>'); } };
+        await createAgentPages({ router: r1 }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K&form=10-K&page=2&page=1') });
+        assert.strictEqual(seen.form, '8-K', 'repeated form takes the first value, like the HTML handler');
+        assert.strictEqual(seen.page, '2', 'repeated page takes the first value, like the HTML handler');
+
+        const r2 = { handle(req, res) { res.status(404).send('<h1>not found</h1>'); } };
+        const out2 = await createAgentPages({ router: r2 }).renderPublicPage('/filings', { query: new URLSearchParams('page=99999') });
+        assert.strictEqual(out2, null, 'an out-of-range (404) render is no twin, so the twin request 404s like HTML');
+
+        const r3 = { handle(req, res) { res.redirect(301, '/instruments?page=2'); } };
+        const out3 = await Promise.race([
+            createAgentPages({ router: r3 }).renderPublicPage('/', { query: new URLSearchParams('page=2') }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('twin render stalled on a redirect')), 5000)),
+        ]);
+        assert.strictEqual(out3, null, 'a redirecting render is no twin, so the twin request redirects like HTML');
+    });
+
+    await check('the head twin link preserves the filter query', async () => {
+        const { renderPage } = require('../server/render/layout');
+        const html = String(renderPage({
+            config: { baseUrl: 'https://openvibe.trade' }, index: true, viewer: { kind: 'anonymous' },
+            path: '/filings?form=8-K&page=2', canonical: 'https://openvibe.trade/filings', body: '<p>x</p>',
+        }));
+        assert.ok(html.includes('href="https://openvibe.trade/filings.md?form=8-K&amp;page=2"'), 'head twin link carries form and page');
+    });
+
     } finally {
         await t.close();
     }

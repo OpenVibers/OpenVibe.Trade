@@ -41,7 +41,9 @@ function mockReq(path, query) {
     const url = path + (search ? `?${search}` : '');
     return {
         method: 'GET', url, originalUrl: url, path, baseUrl: '', params: {},
-        query: Object.fromEntries(new URLSearchParams(search)),
+        // First value wins, like the HTML handlers (firstQuery in http/pages.js): repeated
+        // parameters (?form=8-K&form=10-K) mean the same in HTML and in the twin.
+        query: Object.fromEntries([...new URLSearchParams(search)].reduce((m, [k, v]) => (k in Object.fromEntries(m) ? m : [...m, [k, v]]), [])),
         headers: { host: 'localhost', accept: 'text/html' }, secure: false, protocol: 'http',
         hostname: 'localhost', socket: {}, cookies: {}, body: {},
         get(name) { const v = this.headers[String(name).toLowerCase()]; return v === undefined ? undefined : v; },
@@ -49,12 +51,13 @@ function mockReq(path, query) {
     };
 }
 
-/** Run the site's own page router for one path and keep the HTML it wrote. */
+/** Run the site's own page router for one path and keep the HTML it wrote, with the status it wrote it at. */
 function renderWithRouter(router, path, query) {
     return new Promise((resolve) => {
         const res = mockRes();
-        const keep = (body) => { resolve(typeof body === 'string' ? body : null); return res; };
+        const keep = (body) => { resolve({ html: typeof body === 'string' ? body : null, status: res.statusCode, redirect: null }); return res; };
         res.send = keep; res.end = keep; res.json = keep;
+        res.redirect = (code, url) => { resolve({ html: null, status: code, redirect: url }); return res; };
         try {
             router.handle(mockReq(path, query), res, () => resolve(null));
         } catch (err) {
@@ -70,8 +73,11 @@ function createAgentPages({ router }) {
         // The agent layer passes { query } (URLSearchParams): carry it, so a
         // filtered twin (/filings?form=8-K) renders the filtered page.
         const query = opts && opts.query ? String(opts.query) : '';
-        const html = await renderWithRouter(router, p, query);
-        return html ? { html, title: null, updated: null } : null;
+        const out = await renderWithRouter(router, p, query);
+        // Parity: an error render (404 out-of-range) or a redirect (home ?page=2) is no twin;
+        // returning null lets the agent layer fall through to the real handler's own 404/redirect.
+        if (!out || out.redirect || out.status >= 400) return null;
+        return out.html ? { html: out.html, title: null, updated: null } : null;
     }
     return { renderPublicPage };
 }
