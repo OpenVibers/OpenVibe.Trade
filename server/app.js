@@ -332,7 +332,7 @@ async function createApp(opts = {}) {
         return mw(req, res, next);
     }) }, {
         descriptor: require('./agent-descriptor'),
-        render: require('./agent-pages').createAgentPages({ router: pageRoutes }).renderPublicPage,
+        render: require('./agent-pages').createAgentPages({ router: pageRoutes, parseQuery: app.get('query parser fn') }).renderPublicPage,
     });
 
     app.use(require('./http/people').createPeoplePages(ctx));

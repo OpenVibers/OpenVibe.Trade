@@ -16,6 +16,7 @@
  * A lower-case symbol or a ticker alias answers 301 to the canonical /i/:SYMBOL.
  */
 const express = require('express');
+const { firstQuery } = require('../first-query');
 const ovServe = require('openvibe-shared/serve');
 const showcase = require('openvibe-shared/showcase');
 const frame = require('openvibe-shared/frame');
@@ -64,10 +65,12 @@ function createPages(ctx) {
     const DAY = 24 * 3600 * 1000;
     const FEEDS = [{ type: 'rss', href: '/feed.xml', title: 'Recent documents (RSS)' }, { type: 'atom', href: '/atom.xml', title: 'Recent documents (Atom)' }, { type: 'json', href: '/feed.json', title: 'Recent documents (JSON Feed)' }];
 
+    // A repeated/bracket/indexed query parameter takes its first value, in HTML and in the Markdown twin alike (server/first-query.js, shared with agent-pages).
+
     // The front page (render/home.js): the numbers, briefs, rates, reports, filings by form, newest filings and movers.
     define(router, 'get', '/', 'showHome', async (req, res) => {
         // The instruments list's later pages moved to /instruments with the front page.
-        const p = parseInt(req.query.page, 10);
+        const p = parseInt(firstQuery(req.query.page), 10);
         if (p > 1) { common.vary(res); res.set('Cache-Control', cache.htmlHeaders({ maxAge: 300 })); return res.redirect(301, `/instruments?page=${p}`); }
         const now = ctx.store.now();
         const [kinds, docStats, obsStats, briefStats, briefs, marketBrief, marketBriefPending, rateRows, reportDocs, forms, recentDocs, movers] = await Promise.all([
@@ -101,7 +104,7 @@ function createPages(ctx) {
         };
         common.page(req, res, {
             title: 'The markets and the people moving them', canonical: urls.abs('/'), decision: listing('/'),
-            description: 'Who is selling and buying: CEOs and insiders from SEC filings, their portfolios and sell-off signals, crypto, gold and silver prices, game economies, SEC filings and the figures in them. Information only.',
+            description: 'Insider and Congress trades, gold, silver and crypto prices, and SEC filings. Information only — not investment advice; no trading here.',
             // The home page carries the site's ai-summary meta and WebPage JSON-LD (v1.3.0 forwards it).
             summary: SITE_SUMMARY, styles: [showcase.STYLESHEET], bodyClass: 'home', feeds: FEEDS,
             inlineStyles: [require('../render/people').STYLES, require('../render/markets').STYLES],
@@ -128,7 +131,7 @@ function createPages(ctx) {
     });
 
     define(router, 'get', '/instruments', 'showInstruments', async (req, res) => {
-        const pageNo = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const pageNo = Math.max(parseInt(firstQuery(req.query.page), 10) || 1, 1);
         const per = 50;
         const first = await instruments.page({ limit: 0, offset: 0 });
         const pager = paginate({ page: pageNo, perPage: per, total: first.total, href: (p) => (p === 1 ? '/instruments' : `/instruments?page=${p}`) });
@@ -144,8 +147,9 @@ function createPages(ctx) {
 
     // /filings[?form=]: the newest SEC filings (all forms indexable; one form's list is noindex, it repeats the whole).
     define(router, 'get', '/filings', 'showFilings', async (req, res) => {
-        const form = typeof req.query.form === 'string' && /^[A-Za-z0-9 ./-]{1,20}$/.test(req.query.form) ? req.query.form.toUpperCase() : null;
-        const pageNo = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const formRaw = firstQuery(req.query.form);
+        const form = typeof formRaw === 'string' && /^[A-Za-z0-9 ./-]{1,20}$/.test(formRaw) ? formRaw.toUpperCase() : null;
+        const pageNo = Math.max(parseInt(firstQuery(req.query.page), 10) || 1, 1);
         const forms = form ? [form] : null;
         const anonymous = !req.viewer || req.viewer.kind === 'anonymous';
         const key = `${form || '*'}:${pageNo}`;
@@ -204,10 +208,10 @@ function createPages(ctx) {
         if (instrument.symbol !== raw) {
             common.vary(res);
             res.set('Cache-Control', cache.htmlHeaders({ maxAge: 300 }));
-            return res.redirect(301, asJson ? urls.path.instrumentJson(instrument) : urls.path.instrument(instrument) + (req.query.page ? `?page=${encodeURIComponent(req.query.page)}` : ''));
+            return res.redirect(301, asJson ? urls.path.instrumentJson(instrument) : urls.path.instrument(instrument) + (firstQuery(req.query.page) ? `?page=${encodeURIComponent(firstQuery(req.query.page))}` : ''));
         }
 
-        const pageNo = Math.max(parseInt(req.query.page, 10) || 1, 1);
+        const pageNo = Math.max(parseInt(firstQuery(req.query.page), 10) || 1, 1);
         const total = await documents.count(instrument);
         const pager = paginate({ page: pageNo, perPage: 25, total, href: (p) => (p === 1 ? urls.path.instrument(instrument) : `${urls.path.instrument(instrument)}?page=${p}`) });
         if (pager.outOfRange && total) return common.notFound(req, res);

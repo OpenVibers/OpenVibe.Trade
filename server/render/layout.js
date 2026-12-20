@@ -62,8 +62,13 @@ const NAV_LINKS = [
 // The Markdown twin of this page (openvibe-shared/agent-layer): the head names it, so a reader that
 // already has the HTML finds the twin from it. The twin's address is this page's own address + '.md'.
 const agentHeadTags = (o) => {
-    const canonical = o.canonical || (o.config && o.config.baseUrl ? `${o.config.baseUrl}${String(o.path || '/').split('?')[0]}` : null);
-    return canonical ? require('openvibe-shared/agent-layer').linkHeaderTags(canonical, '/llms.txt').head : '';
+    const rawPath = String(o.path || '/');
+    const canonical = o.canonical || (o.config && o.config.baseUrl ? `${o.config.baseUrl}${rawPath.split('?')[0]}` : null);
+    if (!canonical) return '';
+    // The twin is this page's own address plus its query (?form=8-K stays filtered in the twin),
+    // exactly what the agent layer's own Link header names; this head link mirrors it.
+    const search = rawPath.includes('?') ? rawPath.slice(rawPath.indexOf('?')) : '';
+    return require('openvibe-shared/agent-layer').linkHeaderTags(String(canonical).split('?')[0] + search, '/llms.txt').head;
 };
 function renderPage(o) {
     if (!o.decision) throw new TypeError('renderPage needs the gate decision');

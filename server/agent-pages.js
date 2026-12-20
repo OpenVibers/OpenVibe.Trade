@@ -36,12 +36,13 @@ function mockRes() {
 }
 
 /** A request without a session, so the page renders signed out. */
-function mockReq(path, query) {
+function mockReq(path, query, parseQuery) {
     const search = String(query || '');
     const url = path + (search ? `?${search}` : '');
     return {
         method: 'GET', url, originalUrl: url, path, baseUrl: '', params: {},
-        query: Object.fromEntries(new URLSearchParams(search)),
+        // Use the same configured parser Express uses for the site's ordinary HTML requests.
+        query: parseQuery(search),
         headers: { host: 'localhost', accept: 'text/html' }, secure: false, protocol: 'http',
         hostname: 'localhost', socket: {}, cookies: {}, body: {},
         get(name) { const v = this.headers[String(name).toLowerCase()]; return v === undefined ? undefined : v; },
@@ -49,26 +50,34 @@ function mockReq(path, query) {
     };
 }
 
-/** Run the site's own page router for one path and keep the HTML it wrote. */
-function renderWithRouter(router, path, query) {
+/** Run the site's own page router for one path and keep the HTML it wrote, with the status it wrote it at. */
+function renderWithRouter(router, path, query, parseQuery) {
     return new Promise((resolve) => {
         const res = mockRes();
-        const keep = (body) => { resolve(typeof body === 'string' ? body : null); return res; };
+        const keep = (body) => { resolve({ html: typeof body === 'string' ? body : null, status: res.statusCode, redirect: null }); return res; };
         res.send = keep; res.end = keep; res.json = keep;
+        res.redirect = (code, url) => { resolve({ html: null, status: code, redirect: url }); return res; };
         try {
-            router.handle(mockReq(path, query), res, () => resolve(null));
+            router.handle(mockReq(path, query, parseQuery), res, () => resolve(null));
         } catch (err) {
             resolve(null);
         }
     });
 }
 
-function createAgentPages({ router }) {
-    async function renderPublicPage(path) {
+function createAgentPages({ router, parseQuery }) {
+    if (typeof parseQuery !== 'function') throw new TypeError('createAgentPages needs the app query parser');
+    async function renderPublicPage(path, opts) {
         const p = String(path || '/').replace(/\/+$/, '') || '/';
         if (!PATHS.has(p)) return null;
-        const html = await renderWithRouter(router, p, '');
-        return html ? { html, title: null, updated: null } : null;
+        // The agent layer passes { query } (URLSearchParams): carry it, so a
+        // filtered twin (/filings?form=8-K) renders the filtered page.
+        const query = opts && opts.query ? String(opts.query) : '';
+        const out = await renderWithRouter(router, p, query, parseQuery);
+        // Parity: an error render (404 out-of-range) or a redirect (home ?page=2) is no twin;
+        // returning null lets the agent layer fall through to the real handler's own 404/redirect.
+        if (!out || out.redirect || out.status >= 400) return null;
+        return out.html ? { html: out.html, title: null, updated: null } : null;
     }
     return { renderPublicPage };
 }
