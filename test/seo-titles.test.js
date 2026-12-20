@@ -1,0 +1,83 @@
+'use strict';
+/**
+ * Searched titles and discovery alignment (M6-1): the layout's fallback title/description carry the words
+ * people search for (insider trades, SEC filings) instead of "sourced market information"; a long page
+ * title (an instrument's symbol and company name) keeps its full name in the title fields instead of
+ * losing the site suffix — and part of the name — to the 60-char clip; and llms-full.txt titles match the
+ * HTML titles the routes actually serve (home, games, insiders, filings, stocks). The per-route HTML
+ * titles live in server/http/pages.js (held by Trade #517) and are unchanged here.
+ */
+delete process.env.NODE_USE_ENV_PROXY;
+process.env.NO_PROXY = '127.0.0.1,localhost';
+const assert = require('assert');
+const { boot, check, done } = require('./helpers/boot');
+const { renderPage, SITE_SUMMARY } = require('../server/render/layout');
+
+const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const titleOf = (html) => decode((html.match(/<title>([^<]*)<\/title>/) || [])[1] || '');
+const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`)) || [])[1] || '');
+
+const config = { baseUrl: 'https://openvibe.trade' };
+const decision = { indexable: true, index: true };
+const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anonymous' }, path: '/', body: '<p>x</p>', ...o }));
+
+(async () => {
+    await check('fallback title and description carry the searched words', () => {
+        const html = page({});
+        assert.strictEqual(titleOf(html), 'Insider Trades, SEC Filings & Market Prices');
+        assert.ok(titleOf(html).length <= 60, `fallback title too long (${titleOf(html).length})`);
+        const desc = metaOf(html, 'description');
+        assert.ok(desc.startsWith('Insider trades, Congress trades, SEC filings and the numbers in them'), desc);
+        assert.ok(desc.length <= 160, `fallback description too long (${desc.length})`);
+    });
+
+    await check('a short title still carries the site suffix in HTML, OG and Twitter', () => {
+        const html = page({ title: 'Companies and currencies' });
+        assert.strictEqual(titleOf(html), 'Companies and currencies · OpenVibe.Trade');
+        assert.strictEqual(metaOf(html, 'og:title'), titleOf(html));
+        assert.strictEqual(metaOf(html, 'twitter:title'), titleOf(html));
+    });
+
+    const LONG_TITLE = 'ZZZZ — A Very Long Company Name Holdings Corporation Inc';
+    assert.ok(LONG_TITLE.length > 45 && LONG_TITLE.length <= 60, `fixture title ${LONG_TITLE.length} chars: suffix cannot fit but the title itself can`);
+    await check('a long title keeps the full name and label space instead of a clipped suffix', () => {
+        const html = page({ title: LONG_TITLE });
+        assert.strictEqual(titleOf(html), LONG_TITLE);
+        assert.strictEqual(metaOf(html, 'og:title'), LONG_TITLE);
+        assert.strictEqual(metaOf(html, 'twitter:title'), LONG_TITLE);
+        assert.ok(titleOf(html).length <= 60, 'long title within 60 chars');
+    });
+
+    const t = await boot();
+    try {
+        await check('served instrument page with a long company name keeps the full title', async () => {
+            const name = 'A Very Long Company Name Holdings Corporation Inc';
+            await t.instrument({ symbol: 'ZZZZ', name });
+            const r = await t.get('/i/ZZZZ');
+            assert.strictEqual(r.status, 200);
+            assert.strictEqual(titleOf(r.text), `ZZZZ — ${name}`);
+            assert.strictEqual(metaOf(r.text, 'og:title'), `ZZZZ — ${name}`);
+            assert.strictEqual(metaOf(r.text, 'twitter:title'), `ZZZZ — ${name}`);
+        });
+
+        await check('llms-full titles match the HTML titles the routes serve', async () => {
+            const full = await t.get('/llms-full.txt');
+            assert.strictEqual(full.status, 200);
+            for (const title of ['The markets and the people moving them', 'Game economies: in-game prices', 'Insider trades as they are filed', 'SEC filings as they arrive', 'Stocks: the most traded, up and down the most']) {
+                assert.ok(full.text.includes(title), `llms-full carries served title: ${title}`);
+            }
+            assert.ok(!full.text.includes('OpenVibe.Trade home\n'), 'no bare home label remains');
+        });
+
+        await check('the llms summary leads with the searched market words', async () => {
+            assert.ok(SITE_SUMMARY.startsWith('Insider trades, Congress stock trades'), SITE_SUMMARY);
+            const llms = await t.get('/llms.txt');
+            assert.strictEqual(llms.status, 200);
+            assert.ok(llms.text.includes(`> ${SITE_SUMMARY}`), 'served summary is the layout summary verbatim');
+            assert.ok(/insider trades/i.test(llms.text) && /SEC filings/i.test(llms.text), 'served summary carries the searched words');
+        });
+    } finally {
+        await t.close();
+    }
+    done();
+})().catch((e) => { console.error(e); process.exit(1); });

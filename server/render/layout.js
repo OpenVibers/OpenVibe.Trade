@@ -23,7 +23,7 @@ const NETWORK_URL = 'https://openvibe.network';
 const SITE_NAME = 'OpenVibe.Trade';
 const DISCLAIMER = 'Information only — not investment advice; no trading here.';
 // The site's one-line AI summary: /llms.txt, /llms-full.txt and the home page's ai-summary all use it.
-const SITE_SUMMARY = 'Informational market context for about 8,000 US-listed companies: SEC filings as they arrive, the key numbers in them with their periods and sources, and AI briefs that cite every figure they use. Information only — not investment advice; no trading here.';
+const SITE_SUMMARY = 'Insider trades, Congress stock trades, gold, silver and crypto prices, and SEC filings with the key numbers in them for about 8,000 US-listed companies — every figure with its period and source, plus AI briefs that cite their sources. Information only — not investment advice; no trading here.';
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 
 const hashes = new Map();
@@ -92,8 +92,10 @@ function renderPage(o) {
         site: 'trade',
         siteName: SITE_NAME,
         lang: o.lang,
-        title: o.title ? `${o.title} · ${SITE_NAME}` : `${SITE_NAME} — sourced market information`,
-        description: o.description || `Instruments, timestamped observations and filings with their sources. ${DISCLAIMER}`,
+        // The site suffix is appended only when the whole title fits the 60-char budget the shared head
+        // enforces: a long instrument or person name keeps its full name instead of a clipped "·…" suffix.
+        title: o.title ? (o.title.length + SITE_NAME.length + 3 <= 60 ? `${o.title} · ${SITE_NAME}` : o.title) : 'Insider Trades, SEC Filings & Market Prices',
+        description: o.description || `Insider trades, Congress trades, SEC filings and the numbers in them for US-listed companies — every figure with its period and source. ${DISCLAIMER}`,
         canonical: o.canonical,
         // The head names the page's own Markdown twin (openvibe-shared/agent-layer).
         // The rules that show the picked pane of a pick block are written for the page, because there is one per pane.
