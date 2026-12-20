@@ -197,14 +197,17 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
                 const res = await t.get(url, opts);
                 const label = 'raw ' + url + ' (transport ' + index + ')';
                 assert.strictEqual(res.status, expectedStatus, label);
+                if (expectedStatus === 200) assert.match(res.headers.get('content-type'), index > 0 ? /^text\/markdown\b/ : /^text\/html\b/, label);
                 const seen = [...new Set(res.text.match(/TEST(?:8K|10K)\d{3}/g) || [])];
                 assert.deepStrictEqual(seen, expectedRows, label);
             }
         }
-        for (const [path, opts] of [['/?page[1]=2', {}], ['/index.md?page[2]=2', {}], ['/?format=markdown&page[3]=2', {}], ['/?page[0]=2&page[2]=1', { headers: { Accept: 'text/markdown' } }]]) {
+        for (const [path, opts, target, type] of [['/?page[1]=2', {}, '/instruments?page=2', /^text\/plain\b/], ['/index.md?page[2]=2', {}, '/instruments.md?page=2', null], ['/?format=markdown&page[3]=2', {}, '/instruments.md?page=2', null], ['/?page[0]=2&page[2]=1', { headers: { Accept: 'text/markdown' } }, '/instruments.md?page=2', null]]) {
             const res = await t.get(path, opts);
             assert.strictEqual(res.status, 301, 'raw sparse ' + path + ' redirects');
-            assert.ok(String(res.headers.get('location')).includes('/instruments'), 'raw sparse ' + path + ' redirect target');
+            assert.strictEqual(res.headers.get('location'), target, 'raw sparse ' + path + ' redirect target');
+            if (type) assert.match(res.headers.get('content-type'), type, 'raw sparse ' + path + ' redirect type');
+            else assert.strictEqual(res.headers.get('content-type'), null, 'raw sparse ' + path + ' redirect type');
         }
 
         for (const [query, redirects] of [
