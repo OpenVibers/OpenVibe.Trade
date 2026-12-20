@@ -181,6 +181,32 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
             }
         }
 
+        // Raw sparse-index spellings, sent unencoded exactly as a client would write them:
+        // only index 2, a gap at 0/1, single bracket — Express's parser and the twin's shared
+        // parser must resolve the same first value before any URL encoding normalizes them.
+        const rawCases = [
+            ['form[]=8-K&page[]=2', 200, last8],
+            ['form[2]=8-K', 200, first8],
+            ['form[1]=10-K&form[3]=8-K', 200, names('10K', 1, 50)],
+            ['form=8-K&page[2]=2', 200, last8],
+            ['form[2]=8-K&page[5]=99999', 404, []],
+        ];
+        for (const [query, expectedStatus, expectedRows] of rawCases) {
+            for (const [index, make] of transports.entries()) {
+                const [url, opts] = make(query);
+                const res = await t.get(url, opts);
+                const label = 'raw ' + url + ' (transport ' + index + ')';
+                assert.strictEqual(res.status, expectedStatus, label);
+                const seen = [...new Set(res.text.match(/TEST(?:8K|10K)\d{3}/g) || [])];
+                assert.deepStrictEqual(seen, expectedRows, label);
+            }
+        }
+        for (const [path, opts] of [['/?page[1]=2', {}], ['/index.md?page[2]=2', {}], ['/?format=markdown&page[3]=2', {}], ['/?page[0]=2&page[2]=1', { headers: { Accept: 'text/markdown' } }]]) {
+            const res = await t.get(path, opts);
+            assert.strictEqual(res.status, 301, 'raw sparse ' + path + ' redirects');
+            assert.ok(String(res.headers.get('location')).includes('/instruments'), 'raw sparse ' + path + ' redirect target');
+        }
+
         for (const [query, redirects] of [
             ['page=2', true], ['page=2&page=1', true], ['page[]=2&page[]=1', true],
             ['page[2]=1&page[0]=2', true], ['page[0]=2&page[0]=1', true],
