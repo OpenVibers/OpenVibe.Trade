@@ -101,7 +101,7 @@ function createPages(ctx) {
         };
         common.page(req, res, {
             title: 'The markets and the people moving them', canonical: urls.abs('/'), decision: listing('/'),
-            description: 'Who is selling and buying: CEOs and insiders from SEC filings, their portfolios and sell-off signals, crypto, gold and silver prices, game economies, SEC filings and the figures in them. Information only.',
+            description: 'Insider and Congress trades, gold, silver and crypto prices, and SEC filings. Information only — not investment advice; no trading here.',
             // The home page carries the site's ai-summary meta and WebPage JSON-LD (v1.3.0 forwards it).
             summary: SITE_SUMMARY, styles: [showcase.STYLESHEET], bodyClass: 'home', feeds: FEEDS,
             inlineStyles: [require('../render/people').STYLES, require('../render/markets').STYLES],

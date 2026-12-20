@@ -76,6 +76,28 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
             assert.ok(llms.text.includes(`> ${SITE_SUMMARY}`), 'served summary is the layout summary verbatim');
             assert.ok(/insider trades/i.test(llms.text) && /SEC filings/i.test(llms.text), 'served summary carries the searched words');
         });
+    // Follow-up to #531: the home description clipped its disclaimer at 160, and
+    // the filings Markdown twin dropped the ?form= filter (the agent layer passes
+    // { query }, which renderPublicPage ignored).
+    const { createAgentPages } = require('../server/agent-pages');
+    const HOME_DESC = 'Insider and Congress trades, gold, silver and crypto prices, and SEC filings. Information only — not investment advice; no trading here.';
+    await check('the served home description fits 160 with the full disclaimer', async () => {
+        const home = await t.get('/');
+        assert.strictEqual(home.status, 200);
+        assert.strictEqual(metaOf(home.text, 'description'), HOME_DESC);
+        assert.strictEqual(metaOf(home.text, 'og:description'), HOME_DESC);
+        assert.strictEqual(metaOf(home.text, 'twitter:description'), HOME_DESC);
+        assert.ok(HOME_DESC.length <= 160, `home description too long (${HOME_DESC.length})`);
+    });
+
+    await check('the filings Markdown twin carries the ?form= filter', async () => {
+        let seenQuery = null;
+        const fakeRouter = { handle(req, res) { seenQuery = req.query; res.send('<h1>filings</h1>'); } };
+        const out = await createAgentPages({ router: fakeRouter }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K') });
+        assert.ok(out && out.html.includes('filings'), 'twin rendered');
+        assert.strictEqual(seenQuery && seenQuery.form, '8-K', 'twin request carried the form filter');
+    });
+
     } finally {
         await t.close();
     }

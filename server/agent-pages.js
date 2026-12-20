@@ -64,10 +64,13 @@ function renderWithRouter(router, path, query) {
 }
 
 function createAgentPages({ router }) {
-    async function renderPublicPage(path) {
+    async function renderPublicPage(path, opts) {
         const p = String(path || '/').replace(/\/+$/, '') || '/';
         if (!PATHS.has(p)) return null;
-        const html = await renderWithRouter(router, p, '');
+        // The agent layer passes { query } (URLSearchParams): carry it, so a
+        // filtered twin (/filings?form=8-K) renders the filtered page.
+        const query = opts && opts.query ? String(opts.query) : '';
+        const html = await renderWithRouter(router, p, query);
         return html ? { html, title: null, updated: null } : null;
     }
     return { renderPublicPage };
