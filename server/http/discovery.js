@@ -57,21 +57,21 @@ function shared(build, ttlMs, now) {
  * a landing page — so it is described for AI readers and deliberately left out of the sitemap.
  */
 const PUBLIC_PAGES = [
-    { path: '/', sitemap: true, title: 'OpenVibe.Trade home', text: 'AI briefs written only from SEC numbers and filings, euro reference rates, new annual and quarterly reports, and the newest filings by form. Information only; there is no trading here.' },
+    { path: '/', sitemap: true, title: 'The markets and the people moving them', text: 'Who is selling and buying: CEOs and insiders from SEC filings, their portfolios and sell-off signals, crypto, gold and silver prices, game economies, SEC filings and the figures in them. Information only; there is no trading here.' },
     { path: '/instruments', sitemap: true, title: 'Companies and currencies', text: 'Every instrument OpenVibe.Trade covers, the newest filing or figure first; each page states its observations, their source and when they were retrieved.' },
     { path: '/funds', sitemap: true, title: 'What the famous funds own', text: 'Berkshire Hathaway, Bridgewater, ARK and more: their 13F portfolios and what they bought and sold since the quarter before.' },
-    { path: '/stocks', sitemap: true, title: 'Stocks', text: 'US stocks today: the most traded and the biggest gainers and losers (TradingView\'s list).' },
+    { path: '/stocks', sitemap: true, title: 'Stocks: the most traded, up and down the most', text: 'US stocks today: the most traded and the biggest gainers and losers (TradingView\'s list).' },
     { path: '/congress', sitemap: true, title: 'Congress\'s stock trades', text: 'What members of the House and senators bought and sold, from their STOCK Act reports: every trade with its range, the most traded companies and the most active members.' },
-    { path: '/games', sitemap: true, title: 'Game economies', text: 'In-game prices from Old School RuneScape\'s Grand Exchange and Hypixel SkyBlock\'s bazaar: the most traded items and today\'s moves.' },
+    { path: '/games', sitemap: true, title: 'Game economies: in-game prices', text: 'In-game prices from Old School RuneScape\'s Grand Exchange and Hypixel SkyBlock\'s bazaar: the most traded items and today\'s moves.' },
     { path: '/games/osrs', sitemap: true, title: 'Old School RuneScape: Grand Exchange prices', text: 'Every Grand Exchange item\'s price in gp, most traded first, with 24-hour moves and charts.' },
     { path: '/games/hypixel', sitemap: true, title: 'Hypixel SkyBlock: bazaar prices', text: 'Every bazaar product\'s price in coins, most traded first, with 24-hour moves and charts.' },
     { path: '/markets', sitemap: true, title: 'Markets', text: 'Crypto by market cap, gold and silver, priced every few minutes with their source and time.' },
     { path: '/crypto', sitemap: true, title: 'Crypto by market cap', text: 'The largest coins: price, 24-hour and 7-day change, market cap and volume. Data provided by CoinGecko.' },
     { path: '/people', sitemap: true, title: 'People and their stocks', text: 'Chief executives, directors and big owners from SEC Form 4 filings: what they hold, what they buy and sell, their portfolios and sell-off signals.' },
-    { path: '/insiders', sitemap: true, title: 'Insider trades', text: 'Insider buys and sells on the market as they are filed with the SEC, newest first; /insiders.json is the same as JSON.' },
+    { path: '/insiders', sitemap: true, title: 'Insider trades as they are filed', text: 'Insider buys and sells on the market as they are filed with the SEC, newest first; /insiders.json is the same as JSON.' },
     { path: '/news', sitemap: true, title: 'News about the people and companies moving', text: 'News about insiders and companies with fresh signals, as OpenVibe.Exchange search finds it; /api/v1/news as JSON.' },
     { path: '/signals', sitemap: true, title: 'Signals from insider filings', text: 'When insiders sell a big share of their stake, sell for the first time in years, sell together, or buy with their own money.' },
-    { path: '/filings', sitemap: true, title: 'Filings', text: 'The newest SEC filings across instruments; /filings?form=10-K filters to one form type.' },
+    { path: '/filings', sitemap: true, title: 'SEC filings as they arrive', text: 'The newest SEC filings across instruments; /filings?form=10-K filters to one form type.' },
     { path: '/sources', sitemap: false, title: 'Source freshness', text: 'The freshness of every data source, its last successful sync and any error. Public but noindex: a status page, not a landing page.' },
     { path: '/i/:symbol', title: 'One instrument page', text: 'One company or currency: observations with observed_at, retrieved_at and their source, the reviewed context, filings and source freshness. Append .json for the same data as JSON; /i/<SYMBOL>/documents.xml, .atom and .json are its document feeds.' },
 ];
