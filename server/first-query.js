@@ -1,7 +1,6 @@
 'use strict';
-// The first value of a query parameter, however the address spelled it. Shared by the HTML
-// handlers (server/http/pages.js) and the Markdown-twin request builder (server/agent-pages.js)
-// so a filtered page and its twin can never disagree: scalar stays itself, repeated and
+// The page handlers use this on both the HTML and Markdown-twin paths. Both requests use the
+// app's configured query parser, so their values have the same shape: scalar stays itself, repeated and
 // bracket (?form[]=8-K) arrays take their first element, indexed objects (?form[0]=8-K) take
 // the lowest numeric index. A blank value stays blank (''), exactly as a scalar blank would.
 function firstQuery(v) {

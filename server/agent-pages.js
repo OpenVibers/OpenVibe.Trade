@@ -35,33 +35,14 @@ function mockRes() {
     };
 }
 
-/** The extended-parse shape of a query string: repeated/bracket keys array, indexed keys object. */
-function qsShape(params) {
-    const out = {};
-    for (const [rawKey, value] of params) {
-        const m = /^([^[]+)(?:\[(\d*)\])?$/.exec(rawKey);
-        if (!m) { out[rawKey] = out[rawKey] === undefined ? value : [].concat(out[rawKey], value); continue; }
-        const [, key, idx] = m;
-        if (idx === undefined) out[key] = out[key] === undefined ? value : [].concat(out[key], value);
-        else if (idx === '') out[key] = [].concat(out[key] ?? [], value);
-        else {
-            if (!out[key] || typeof out[key] !== 'object' || Array.isArray(out[key])) out[key] = {};
-            out[key][idx] = value;
-        }
-    }
-    return out;
-}
-
 /** A request without a session, so the page renders signed out. */
-function mockReq(path, query) {
+function mockReq(path, query, parseQuery) {
     const search = String(query || '');
     const url = path + (search ? `?${search}` : '');
     return {
         method: 'GET', url, originalUrl: url, path, baseUrl: '', params: {},
-        // Shaped like the HTML handlers' extended query parse (server/first-query.js reads the
-        // same shapes): repeated and bracket keys collect into arrays, indexed keys into an
-        // indexed object, so ?form=, ?form[]=? and ?form[0]=? mean the same here as in HTML.
-        query: qsShape(new URLSearchParams(search)),
+        // Use the same configured parser Express uses for the site's ordinary HTML requests.
+        query: parseQuery(search),
         headers: { host: 'localhost', accept: 'text/html' }, secure: false, protocol: 'http',
         hostname: 'localhost', socket: {}, cookies: {}, body: {},
         get(name) { const v = this.headers[String(name).toLowerCase()]; return v === undefined ? undefined : v; },
@@ -70,28 +51,29 @@ function mockReq(path, query) {
 }
 
 /** Run the site's own page router for one path and keep the HTML it wrote, with the status it wrote it at. */
-function renderWithRouter(router, path, query) {
+function renderWithRouter(router, path, query, parseQuery) {
     return new Promise((resolve) => {
         const res = mockRes();
         const keep = (body) => { resolve({ html: typeof body === 'string' ? body : null, status: res.statusCode, redirect: null }); return res; };
         res.send = keep; res.end = keep; res.json = keep;
         res.redirect = (code, url) => { resolve({ html: null, status: code, redirect: url }); return res; };
         try {
-            router.handle(mockReq(path, query), res, () => resolve(null));
+            router.handle(mockReq(path, query, parseQuery), res, () => resolve(null));
         } catch (err) {
             resolve(null);
         }
     });
 }
 
-function createAgentPages({ router }) {
+function createAgentPages({ router, parseQuery }) {
+    if (typeof parseQuery !== 'function') throw new TypeError('createAgentPages needs the app query parser');
     async function renderPublicPage(path, opts) {
         const p = String(path || '/').replace(/\/+$/, '') || '/';
         if (!PATHS.has(p)) return null;
         // The agent layer passes { query } (URLSearchParams): carry it, so a
         // filtered twin (/filings?form=8-K) renders the filtered page.
         const query = opts && opts.query ? String(opts.query) : '';
-        const out = await renderWithRouter(router, p, query);
+        const out = await renderWithRouter(router, p, query, parseQuery);
         // Parity: an error render (404 out-of-range) or a redirect (home ?page=2) is no twin;
         // returning null lets the agent layer fall through to the real handler's own 404/redirect.
         if (!out || out.redirect || out.status >= 400) return null;

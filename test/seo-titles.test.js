@@ -80,6 +80,8 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
     // the filings Markdown twin dropped the ?form= filter (the agent layer passes
     // { query }, which renderPublicPage ignored).
     const { createAgentPages } = require('../server/agent-pages');
+    const { firstQuery } = require('../server/first-query');
+    const parseQuery = t.app.get('query parser fn');
     const HOME_DESC = 'Insider and Congress trades, gold, silver and crypto prices, and SEC filings. Information only — not investment advice; no trading here.';
     await check('the served home description fits 160 with the full disclaimer', async () => {
         const home = await t.get('/');
@@ -93,7 +95,7 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
     await check('the filings Markdown twin carries the ?form= filter', async () => {
         let seenQuery = null;
         const fakeRouter = { handle(req, res) { seenQuery = req.query; res.send('<h1>filings</h1>'); } };
-        const out = await createAgentPages({ router: fakeRouter }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K') });
+        const out = await createAgentPages({ router: fakeRouter, parseQuery }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K') });
         assert.ok(out && out.html.includes('filings'), 'twin rendered');
         assert.strictEqual(seenQuery && seenQuery.form, '8-K', 'twin request carried the form filter');
     });
@@ -101,17 +103,17 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
     await check('Markdown twins keep HTML parity: repeated params first-wins, errors and redirects are no twin', async () => {
         let seen = null;
         const r1 = { handle(req, res) { seen = req.query; res.send('<h1>x</h1>'); } };
-        await createAgentPages({ router: r1 }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K&form=10-K&page=2&page=1') });
-        assert.strictEqual(seen.form, '8-K', 'repeated form takes the first value, like the HTML handler');
-        assert.strictEqual(seen.page, '2', 'repeated page takes the first value, like the HTML handler');
+        await createAgentPages({ router: r1, parseQuery }).renderPublicPage('/filings', { query: new URLSearchParams('form=8-K&form=10-K&page=2&page=1') });
+        assert.strictEqual(firstQuery(seen.form), '8-K', 'repeated form takes the first value, like the HTML handler');
+        assert.strictEqual(firstQuery(seen.page), '2', 'repeated page takes the first value, like the HTML handler');
 
         const r2 = { handle(req, res) { res.status(404).send('<h1>not found</h1>'); } };
-        const out2 = await createAgentPages({ router: r2 }).renderPublicPage('/filings', { query: new URLSearchParams('page=99999') });
+        const out2 = await createAgentPages({ router: r2, parseQuery }).renderPublicPage('/filings', { query: new URLSearchParams('page=99999') });
         assert.strictEqual(out2, null, 'an out-of-range (404) render is no twin, so the twin request 404s like HTML');
 
         const r3 = { handle(req, res) { res.redirect(301, '/instruments?page=2'); } };
         const out3 = await Promise.race([
-            createAgentPages({ router: r3 }).renderPublicPage('/', { query: new URLSearchParams('page=2') }),
+            createAgentPages({ router: r3, parseQuery }).renderPublicPage('/', { query: new URLSearchParams('page=2') }),
             new Promise((_, rej) => setTimeout(() => rej(new Error('twin render stalled on a redirect')), 5000)),
         ]);
         assert.strictEqual(out3, null, 'a redirecting render is no twin, so the twin request redirects like HTML');
@@ -122,43 +124,80 @@ const page = (o) => String(renderPage({ decision, config, viewer: { kind: 'anony
         assert.ok(html.includes('href="https://openvibe.trade/filings.md?form=8-K&amp;page=2"'), 'head twin link carries form and page');
     });
 
-    await check('served filtered filings: head and Link carry the query; form shapes agree across transports', async () => {
-        const head = await t.get('/filings?form=8-K&page=1');
+    await check('served filings and their three Markdown forms use the same filter, pagination and status', async () => {
+        const instrument = await t.instrument({ symbol: 'EXAMPLE', name: 'Fictional filing test company' });
+        const db = t.ctx.store.db;
+        const insert = db.prepare('INSERT INTO trade_source_documents (id, instrument_id, source_key, source_item_id, source_revision, kind, form_type, title, accession, url, published_at, retrieved_at, first_seen_at, recorded_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        const names = (kind, start = 1, last = 54) => Array.from({ length: last - start + 1 }, (_, i) => 'TEST' + kind + String(i + start).padStart(3, '0'));
+        await db.tx(async () => {
+            for (const [form, kind] of [['8-K', '8K'], ['10-K', '10K']]) {
+                for (const [index, title] of names(kind).entries()) {
+                    const stamp = t.clock.now() - index * 60000 - (kind === '10K' ? 1000 : 0);
+                    await insert.run('doc-' + title, instrument.id, 'edgar', 'src-' + title, 1, 'filing', form, title, 'ref-' + title, 'https://records.fixture.example/' + title, stamp, stamp, stamp, stamp, stamp);
+                }
+            }
+        });
+
+        const head = await t.get('/filings?form=8-K&page=2');
         assert.strictEqual(head.status, 200);
-        assert.ok(head.text.includes('href="https://openvibe.trade/filings.md?form=8-K&amp;page=1"'), 'served head twin link carries form and page');
-        assert.ok(String(head.headers.get('link') || '').includes('/filings.md?form=8-K&page=1'), 'served Link header carries form and page');
+        assert.ok(head.text.includes('href="https://openvibe.trade/filings.md?form=8-K&amp;page=2"'), 'served head twin link carries form and page');
+        assert.ok(String(head.headers.get('link') || '').includes('<https://openvibe.trade/filings.md?form=8-K&page=2>; rel="alternate"; type="text/markdown"'), 'served HTTP Link carries form and page');
 
         const transports = [
-            (q) => [`/filings?${q}`, {}],
-            (q) => [`/filings.md?${q}`, {}],
-            (q) => [`/filings?format=markdown&${q}`, {}],
-            (q) => [`/filings?${q}`, { headers: { Accept: 'text/markdown' } }],
+            (q) => ['/filings?' + q, {}],
+            (q) => ['/filings.md?' + q, {}],
+            (q) => ['/filings?format=markdown&' + q, {}],
+            (q) => ['/filings?' + q, { headers: { Accept: 'text/markdown' } }],
         ];
-        for (const q of ['form=8-K', 'form=8-K&form=10-K', 'form%5B%5D=8-K', 'form%5B0%5D=8-K']) {
-            for (const make of transports) {
-                const [path, opts] = make(q);
-                const r = await t.get(path, opts);
-                assert.strictEqual(r.status, 200, `${path} answers`);
-                assert.ok(r.text.includes('(8-K)'), `${path} renders the 8-K filter`);
+        const first8 = names('8K', 1, 50);
+        const last8 = names('8K', 51);
+        const last10 = names('10K', 51);
+        const allFirst = names('8K', 1, 25).flatMap((n, i) => [n, names('10K', i + 1, i + 1)[0]]);
+        const cases = [
+            ['form=8-K', 200, first8],
+            ['form=8-K&page=2', 200, last8],
+            ['form=8-K&form=10-K&page=2&page=1', 200, last8],
+            ['form=&form=10-K&page=1&page=2', 200, allFirst],
+            ['form=10-k&page=02', 200, last10],
+            ['form[]=8-K&form[]=10-K&page[]=2', 200, last8],
+            ['form[]=8-K&form=10-K&page[]=2&page=1', 200, last8],
+            ['form=8-K&form[0]=10-K&page=2', 200, last8],
+            ['form[2]=10-K&form[0]=8-K&page[3]=1&page[0]=2', 200, last8],
+            ['form[0]=8-K&form[0]=10-K&page[0]=2&page[0]=1', 200, last8],
+            ['form=8-K&page=99999', 404, []],
+            ['form[]=8-K&page[]=99999', 404, []],
+            ['form[0]=8-K&page[0]=99999&page[0]=1', 404, []],
+        ];
+        for (const [query, expectedStatus, expectedRows] of cases) {
+            const encoded = new URLSearchParams(query).toString();
+            for (const [index, make] of transports.entries()) {
+                const [url, opts] = make(encoded);
+                const res = await t.get(url, opts);
+                const label = url + ' (transport ' + index + ')';
+                assert.strictEqual(res.status, expectedStatus, label);
+                if (index > 0 && expectedStatus === 200) assert.match(res.headers.get('content-type'), /^text\/markdown\b/, label);
+                const seen = [...new Set(res.text.match(/TEST(?:8K|10K)\d{3}/g) || [])];
+                assert.deepStrictEqual(seen, expectedRows, label);
             }
         }
-        for (const make of transports) {
-            const [path, opts] = make('form=');
-            const r = await t.get(path, opts);
-            assert.strictEqual(r.status, 200, `${path} answers`);
-            assert.ok(r.text.includes('SEC filings as they arrive'), `${path} renders unfiltered for a blank form`);
+
+        for (const [query, redirects] of [
+            ['page=2', true], ['page=2&page=1', true], ['page[]=2&page[]=1', true],
+            ['page[2]=1&page[0]=2', true], ['page[0]=2&page[0]=1', true],
+            ['page=2&page[0]=1', true], ['page=&page=2', false], ['page[0]=&page[0]=2', false],
+        ]) {
+            const q = new URLSearchParams(query).toString();
+            for (const [url, opts, target] of [
+                ['/?' + q, {}, '/instruments?page=2'],
+                ['/index.md?' + q, {}, '/instruments.md?page=2'],
+                ['/?format=markdown&' + q, {}, '/instruments.md?page=2'],
+                ['/?' + q, { headers: { Accept: 'text/markdown' } }, '/instruments.md?page=2'],
+            ]) {
+                const res = await t.get(url, opts);
+                assert.strictEqual(res.status, redirects ? 301 : 200, url + ' ' + target);
+                assert.strictEqual(res.headers.get('location'), redirects ? target : null, url + ' ' + target);
+            }
         }
-        for (const [path, opts] of [['/?page=2', {}], ['/index.md?page=2', {}], ['/?format=markdown&page=2', {}], ['/?page=2', { headers: { Accept: 'text/markdown' } }]]) {
-            const r = await t.get(path, opts);
-            assert.strictEqual(r.status, 301, `${path} redirects`);
-            assert.ok(String(r.headers.get('location')).includes('/instruments?page=2'), `${path} redirect target`);
-        }
-        const statuses = [];
-        for (const make of transports) {
-            const [path, opts] = make('page=99999');
-            statuses.push((await t.get(path, opts)).status);
-        }
-        assert.ok(statuses.every((s) => s === statuses[0]), `out-of-range filings status agrees across transports: ${statuses}`);
     });
 
     } finally {
