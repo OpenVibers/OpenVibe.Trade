@@ -9,13 +9,13 @@
   "domain": "openvibe.trade",
   "scope": "informational only (ADR-025): no custody, no order execution, no escrow, no listings between users, no personalised advice",
   "contracts": "openvibe-contracts v0.485.0",
-  "sdk": "openvibe-sdk v0.226.0",
+  "sdk": "openvibe-sdk v0.236.0",
   "shared": "openvibe-shared v4.487.0",
   "packages": [
     "openvibe-contracts v0.485.0",
     "openvibe-publishing v1.12.3",
     "openvibe-shared v4.487.0",
-    "openvibe-sdk v0.226.0"
+    "openvibe-sdk v0.236.0"
   ],
   "capabilities": [
     "trade.instrument.resolve",
