@@ -11,9 +11,12 @@ const src = (kind, options, theme = 'dark') => `https://www.tradingview-widget.c
 // Their frame cannot read our theme, so it gets both addresses: the dark one in src (the page's own default, and what a reader without
 // JavaScript sees) and the light one beside it. THEMED picks the one that matches the html's data-theme-mode (Shared's theme loader sets it
 // before the body, so a lazy frame loads the right one first) and follows a later change of theme (its window 'ov:theme' event).
-// Bright showed a navy chart in a white page (#1085).
+// Bright showed a navy chart in a white page (#1085). The two addresses differ only after the '#', and a new src that differs only there
+// is a fragment navigation: a loaded frame does not load again, and their widget, which reads its settings once, kept its first theme.
+// So a frame whose theme changes is put back as a fresh copy with the other address, which loads it anew; one already right is left.
 const THEMED = "(function(){var w=window,d=document;function p(){var m=d.documentElement.getAttribute('data-theme-mode')==='light'?'light':'dark';"
-    + "d.querySelectorAll('iframe[data-tv-light]').forEach(function(f){var u=f.getAttribute('data-tv-'+m);if(u&&f.getAttribute('src')!==u)f.setAttribute('src',u)})}"
+    + "d.querySelectorAll('iframe[data-tv-light]').forEach(function(f){var u=f.getAttribute('data-tv-'+m);if(!u||f.getAttribute('src')===u||!f.parentNode)return;"
+    + "var n=f.cloneNode(false);n.setAttribute('src',u);f.parentNode.replaceChild(n,f)})}"
     + "p();if(!w.__ovTvTheme){w.__ovTvTheme=1;w.addEventListener('ov:theme',p)}})();";
 const frame = ({ kind, options, title, tall, href, words }) => (rights.may('tradingview-widget', 'show') ? html`<figure class="tv"><iframe class="tv-frame${tall ? ' tv-tall' : ''}" src="${src(kind, options)}" data-tv-dark="${src(kind, options)}" data-tv-light="${src(kind, options, 'light')}" title="${title}" loading="lazy" referrerpolicy="origin" sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"></iframe>
 <figcaption><a href="${href}" rel="noopener nofollow">${words}</a> by TradingView, delayed</figcaption></figure><script>${raw(THEMED)}</script>` : '');
