@@ -123,6 +123,16 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 .tr-chips [aria-current] { border-color: var(--accent, #3b82f6); font-weight: 700; }
 .tr-chips a:hover, .tr-chips a:focus-visible { border-color: var(--accent, #3b82f6); }
 .tr-n { font-size: .78rem; font-weight: 700; color: var(--text-muted, #7386a3); font-variant-numeric: tabular-nums; }
+/* Filings by form on a phone (12-22, UI note #1117): every form chip wrapped into a wall before the first filing. A
+   single sideways strip keeps all the filters reachable above the list, like the home's rows. */
+.tr-form-filter > p { margin: 8px 0 0; }
+.tr-form-filter .tr-chips { margin-top: 4px; }
+@media (max-width: 600px) {
+  .tr-form-filter > p { margin: 8px 0 2px; font-size: .86rem; }
+  .tr-form-filter .tr-chips { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px 4px; scroll-snap-type: x proximity; scroll-padding-inline: 16px; }
+  .tr-form-filter .tr-chips::-webkit-scrollbar { display: none; }
+  .tr-form-filter .tr-chips li { flex: none; scroll-snap-align: start; }
+}
 .tr-faq { display: grid; gap: 8px; }
 .tr-faq details { border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); padding: 0 16px; }
 .tr-faq summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
