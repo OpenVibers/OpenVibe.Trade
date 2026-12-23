@@ -309,16 +309,16 @@ const quiet = { log() {}, warn() {}, error() {} };
         const amzn = await t.instrument({ symbol: 'ARXS', name: 'Arxis', cik: '1001001' });
         await t.ctx.facts.record(amzn);
         const keep = aiOutput;
-        aiOutput = () => ({
-            summary: 'Total assets rose to 8,053,245,000 USD from 6,326,? (2024-12-31). Cash was 1,200,000 USD.',
-            observations: [{ text: 'Assets were 6,326,? at the end of 2024.', citations: [0] }, { text: 'Cash was 1,200,000 USD.', citations: [0] }],
+        aiOutput = (input) => ({
+            summary: 'Total assets rose to 8,053,245,000 USD from 6,326,? (2024-12-31). Total assets were 383,266,000,000 USD.',
+            observations: [{ text: 'Assets were 6,326,? at the end of 2024.', citations: [0] }, { text: 'Total assets were 383,266,000,000 USD.', citations: [input.sources.findIndex((x) => /Total assets/.test(x.title))] }],
             citations: [0], gaps: [],
         });
         try {
             const made = await t.ctx.briefs.make(amzn, { trigger: 'reader' });
             const brief = made.brief || await t.ctx.briefs.latest(amzn);
-            assert.strictEqual(brief.summary, 'Cash was 1,200,000 USD.', 'the garbled sentence is left out');
-            assert.deepStrictEqual(brief.points.map((p) => p.text), ['Cash was 1,200,000 USD.'], 'and the garbled point');
+            assert.strictEqual(brief.summary, 'Total assets were 383,266,000,000 USD.', 'the garbled sentence is left out');
+            assert.deepStrictEqual(brief.points.map((p) => p.text), ['Total assets were 383,266,000,000 USD.'], 'and the garbled point');
             assert.ok(brief.gaps.some((g) => /did not come through whole/.test(g)), 'said in the gaps');
         } finally { aiOutput = keep; }
         const { withoutGarbled, GARBLED } = require('../server/domain/briefs');
@@ -332,6 +332,56 @@ const quiet = { log() {}, warn() {}, error() {} };
         for (const whole of ['Revenue was 12,831,000,000 USD (2025-12-31).', 'Diluted EPS was 1.81 USD per share.', 'In 2025, 1,157,000,000 USD of net income.', 'Shares: 258,000,000 at 2026-09-30.', 'It rose 12.5% to 3,200.50 USD.'])
             assert.ok(!GARBLED.test(whole), `a whole figure stays: ${whole}`);
         assert.strictEqual(withoutGarbled('Revenue was 12,8310,000,000 USD. Net income was 1,157,000,000 USD.'), 'Net income was 1,157,000,000 USD.', 'only the wrong sentence goes');
+    });
+
+    await check('an amount its sources do not state is left out: annual revenue with a zero added (UI note #1418)', async () => {
+        const z = await t.instrument({ symbol: 'ZERO', name: 'Zero Added Inc.', cik: '1001002' });
+        await t.ctx.facts.record(z);
+        await resetBriefs();
+        const fy = (input) => input.sources.findIndex((s) => /Revenue \(year\)/.test(s.title));
+        const assets = (input) => input.sources.findIndex((s) => /Total assets/.test(s.title));
+        const TYPED = 'Revenue for the 12 months to 2025-09-27 was 416,161,000,000 USD.';
+        const ROUNDED = 'Revenue for the year was $416.2 billion.';
+        const keepOutput = aiOutput;
+
+        // A brief kept by the release before this one (its hash has no format version), with a zero added.
+        const { sources } = await t.ctx.briefs.inputsFor(z);
+        const oldHash = require('crypto').createHash('sha256').update(JSON.stringify(sources.map((s) => [s.source_id, s.content || s.snippet]))).digest('hex');
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, ?, 'run_before_guard', 'old-model', 'report', ?)`)
+            .run('tbr_before_guard', z.id, 'Annual revenue was 4,161,610,000,000 USD. Total assets were 383,266,000,000 USD.',
+                JSON.stringify([{ text: 'Revenue was 4,161,610,000,000 USD.', cites: [] }, { text: TYPED, cites: [] }]), t.clock.now(), oldHash, t.clock.now());
+        const shown = await t.ctx.briefs.latest(z);
+        assert.strictEqual(shown.summary, 'Total assets were 383,266,000,000 USD.', 'an old brief shows no amount Trade does not hold');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), [TYPED]);
+        const card = (await t.ctx.briefs.recent(50)).find((b) => b.symbol === 'ZERO');
+        assert.strictEqual(card.summary, 'Total assets were 383,266,000,000 USD.', 'nor its card on the home');
+        assert.ok(!(await t.get('/i/ZERO/brief')).text.includes('4,161,610,000,000'), 'nor its page');
+
+        aiOutput = (input) => ({
+            summary: 'Annual revenue for the 12 months to 2025-09-27 was 4,161,610,000,000 USD. Total assets were 383,266,000,000 USD.',
+            observations: [
+                { text: 'Revenue for the 12 months to 2025-09-27 was 4,161,610,000,000 USD.', citations: [fy(input)] },
+                { text: TYPED, citations: [fy(input)] },
+                { text: ROUNDED, citations: [fy(input)] },
+                { text: 'Revenue for the year was 416,161,000,000 USD.', citations: [assets(input)] },   // the right number, cited to another figure
+            ],
+            citations: [fy(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            // The same inputs, but read by the old release: a reader's ask writes the brief again under the new rule.
+            const made = await t.ctx.briefs.make(z, { trigger: 'reader' });
+            assert.strictEqual(made.created, true, 'a brief kept before the guard is rewritten once');
+            const b = await t.ctx.briefs.latest(z);
+            assert.strictEqual(b.summary, 'Total assets were 383,266,000,000 USD.', 'the sentence with the zero added is left out');
+            assert.deepStrictEqual(b.points.map((p) => p.text), [TYPED, ROUNDED], `the typed and the rounded value stay; the added zero and the wrong source go: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, 2, JSON.stringify(b.gaps));
+            assert.ok(b.gaps.some((g) => /^Left out of the summary \(an amount no source states\): Annual revenue/.test(g)));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(z.id);
+            assert.ok(!row.summary.includes('4,161,610') && !String(row.points).includes('4,161,610'), 'never stored either');
+            assert.strictEqual((await t.ctx.briefs.make(z, { trigger: 'reader' })).created, false, 'and only once');
+        } finally { aiOutput = keepOutput; }
     });
 
     await t.close();

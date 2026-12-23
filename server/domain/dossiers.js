@@ -16,6 +16,7 @@
 const crypto = require('crypto');
 const { ADVICE_RE } = require('./context');
 const { newId, iso } = require('./helpers');
+const { MONTHS, amounts, grounded } = require('./grounding');
 
 const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
@@ -36,27 +37,7 @@ const num = (v) => (v == null ? '' : Number(v).toLocaleString('en-US', { maximum
 // ── The guard (12-05, from reading the first live dossiers): whatever model writes the text, Trade keeps only what its
 // sources carry. A number in a fact must be in that fact's own sources (a sentence of the summary: in any source);
 // the date shown beside a fact is not repeated at its start; a pronoun guessed from a name becomes the surname; a
-// fact that repeats an earlier one is left out.
-const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
-const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
-const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, mn: 1e6, billion: 1e9, b: 1e9, bn: 1e9 };
-/** The amounts a text states, as numbers: "$7.95M" is 7950000, "1,250" is 1250; dates and years are not amounts. */
-function amounts(text) {
-    const out = [];
-    const t = String(text || '').replace(DATES, ' ');
-    for (const m of t.matchAll(/\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|mn|bn|[kmb])?\b/gi)) {
-        const v = Number(m[1].replace(/,/g, ''));
-        if (!Number.isFinite(v)) continue;
-        if (!m[2] && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[1])) continue;   // a year
-        out.push(m[2] ? v * SCALE[m[2].toLowerCase()] : v);
-    }
-    return out;
-}
-/** Every amount of `text` is one the sources state (to a cent, or within 1% for a rounded large one). */
-function grounded(text, sourceText) {
-    const have = amounts(sourceText);
-    return amounts(text).every((v) => v <= 10 || have.some((s) => Math.abs(v - s) <= 0.005 || (v >= 1000 && Math.abs(v - s) / Math.max(s, 1) <= 0.01)));
-}
+// fact that repeats an earlier one is left out. Amounts are read and matched by ./grounding.js (shared with AI briefs).
 const PRONOUNS = [[/\bhimself\b|\bherself\b/g, (n) => n], [/\bhis\b|\bhers\b/g, (n) => `${n}'s`], [/\bHis\b|\bHers\b/g, (n) => `${n}'s`],
     [/\b[Hh]e\b|\b[Ss]he\b|\bhim\b/g, (n) => n], [/\b[Hh]er\b/g, (n) => `${n}'s`]];
 /** A pronoun guessed from the name, as the surname (the page never guesses who someone is). */
