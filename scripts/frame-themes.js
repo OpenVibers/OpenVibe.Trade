@@ -10,7 +10,8 @@
  *   npm run check:frames -- https://openvibe.trade
  *
  * base defaults to the dev server (http://127.0.0.1:4860). Exit 0: every frame matches (or names no theme, listed
- * as unknown); 1: a frame asks for the other theme, or the page did not take the theme; 2: no Chrome or a bad run.
+ * as unknown); 1: a frame asks for the other theme, or the page did not take the theme; 2: no Chrome or a bad run
+ * (no path to check, or a page that did not load with a 2xx: nothing there was checked, so it is never a pass).
  */
 const harness = require('openvibe-shared/browser-harness');
 const { PROBE, judge, flagged, format } = require('../server/render/frame-check');
@@ -24,26 +25,38 @@ function parse(argv) {
     }
     o.base = new URL(o.base).origin;
     if (!/^[a-z0-9-]{1,40}$/.test(o.theme)) throw new Error(`not a theme id: ${o.theme}`);
+    if (!o.paths.length) throw new Error('no path to check');
+    for (const p of o.paths) {
+        if (!p.startsWith('/') || new URL(p, o.base).origin !== o.base) throw new Error(`not a path on ${o.base}: ${p}`);
+    }
     return o;
 }
 
-async function check(o, { browser, log = console.log } = {}) {
+async function check(o, { browser, log = console.log, open = harness.openPage } = {}) {
     const own = !browser;
     browser = browser || await harness.launch();
     let bad = 0;
+    let failed = 0;
     try {
         for (const width of o.widths) {
             for (const p of o.paths) {
                 const context = await browser.newContext();
-                const page = await harness.openPage(browser, context, { width });
+                const page = await open(browser, context, { width });
                 try {
                     await page.send('Network.setCookie', { name: 'ov_theme_id', value: o.theme, url: o.base });
                     await page.goto(o.base + p);
+                    // A refused connection, a 5xx or a 404 leaves an error page with no frame and no theme: nothing was checked.
+                    const doc = page.state && page.state.doc;
+                    if (!doc || !(doc.status >= 200 && doc.status < 300)) {
+                        failed++;
+                        log(`${width} ${p}  did not load: ${doc ? (doc.status || doc.error || 'no answer') : 'no answer'}`);
+                        continue;
+                    }
                     const seen = await page.evaluate(PROBE);
                     const rows = judge(seen);
-                    const wrongTheme = seen.theme && seen.theme !== o.theme;
+                    const wrongTheme = (seen && seen.theme) !== o.theme;
                     if (flagged(rows).length || wrongTheme) bad++;
-                    log(format(`${width} ${p}`, seen, rows) + (wrongTheme ? `\n${width} ${p}  the page shows ${seen.theme}, not ${o.theme}` : ''));
+                    log(format(`${width} ${p}`, seen, rows) + (wrongTheme ? `\n${width} ${p}  the page shows ${(seen && seen.theme) || 'no theme'}, not ${o.theme}` : ''));
                 } finally {
                     await page.close();
                     await context.dispose();
@@ -53,16 +66,18 @@ async function check(o, { browser, log = console.log } = {}) {
     } finally {
         if (own) await browser.close();
     }
-    return bad;
+    return { bad, failed };
 }
 
 if (require.main === module) {
     (async () => {
         const o = parse(process.argv.slice(2));
         if (!harness.findChrome()) { console.error('frame-themes: no Chrome (set CHROME_BIN)'); process.exit(2); }
-        const bad = await check(o);
-        console.log(bad ? `frame-themes: ${bad} page(s) with a frame that does not match ${o.theme}` : `frame-themes: every frame matches ${o.theme}`);
-        process.exit(bad ? 1 : 0);
+        const { bad, failed } = await check(o);
+        if (failed) console.log(`frame-themes: ${failed} page(s) did not load, so they were not checked`);
+        if (bad) console.log(`frame-themes: ${bad} page(s) with a frame that does not match ${o.theme}, or not in ${o.theme}`);
+        if (!failed && !bad) console.log(`frame-themes: every frame matches ${o.theme}`);
+        process.exit(failed ? 2 : bad ? 1 : 0);
     })().catch((e) => { console.error(`frame-themes: ${e.message}`); process.exit(2); });
 }
 
