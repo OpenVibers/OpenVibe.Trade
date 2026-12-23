@@ -246,10 +246,13 @@ function createPages(ctx) {
                 holders: ctx.funds ? await ctx.funds.holders(instrument.symbol).catch(() => []) : [],
                 congress: ctx.congress && instrument.symbol ? await ctx.congress.symbol(instrument.symbol, { limit: 12 }).catch(() => []) : [],
                 price: await (async () => {
-                    const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch(() => null) : null;
-                    if (!quote) return instrument.kind === 'equity' ? { quote: null, symbol: instrument.symbol, kind: 'equity' } : null;
+                    // A failed read is said as such, not shown as "no price"; an archived instrument gets no ticker chart.
+                    const archived = instrument.status !== 'active';
+                    let failed = false;
+                    const quote = ctx.markets ? await ctx.markets.quote(instrument.id).catch((e) => { failed = true; ctx.log.warn(`[Trade] the price of ${instrument.symbol} could not be read: ${e.message}`); return null; }) : null;
+                    if (!quote) return instrument.kind === 'equity' || failed ? { quote: null, symbol: instrument.symbol, kind: instrument.kind, archived, failed } : null;
                     const range = ctx.rights.keepMs(quote.source) < 7 * 86_400_000 ? '1d' : ['1d', '7d', '30d', '1y'].includes(req.query.range) ? req.query.range : '7d';
-                    return { quote, range, keepMs: ctx.rights.keepMs(quote.source), symbol: instrument.symbol, points: await ctx.markets.history(instrument.id, range) };
+                    return { quote, range, keepMs: ctx.rights.keepMs(quote.source), symbol: instrument.symbol, archived, points: await ctx.markets.history(instrument.id, range) };
                 })(),
                 briefs: { canAsk: ctx.briefs.enabled && Boolean(instrument.cik || data.observations.length || total) },
                 viewer, watchlists: signedIn ? await watchlists.forOwner(viewer.subject) : [], csrf: common.csrf(req), loginHref: common.loginHref(req), limits: config.limits,
