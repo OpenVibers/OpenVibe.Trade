@@ -267,3 +267,8 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 
 /* Task 144: Congress table links reach 44 px on touch */
 @media (pointer: coarse) { table td a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; } }
+
+/* Home list links on a phone (UI note #818: 22 px tall): real 44 x 44 px boxes, so a sweep's measure agrees. */
+@media (pointer: coarse) {
+  .pp-movers a, .pp-signals a, .docs li > a, p.feeds a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 100%; }
+}
