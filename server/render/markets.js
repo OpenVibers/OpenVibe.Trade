@@ -96,16 +96,30 @@ ${quotesTable(list)}
 ${rights.may('coingecko', 'pass_on') ? html`<p>As JSON: <a href="/api/v1/quotes?kind=crypto">/api/v1/quotes?kind=crypto</a></p>` : ''}`;
 }
 
+/**
+ * No price of Trade's own (plan 104; #2148–2159: a ticker TradingView could not chart read as a delayed quote). The section says so in
+ * words first, and why: none held, the read failed, or the instrument is archived. TradingView's chart comes after that line as theirs,
+ * and never for an archived instrument: its old ticker may now name another company, or nothing.
+ */
+function noPrice({ symbol, kind, archived, failed }) {
+    const theirs = archived ? '' : String(tradingview.priceOf(symbol, kind || 'equity'));
+    const why = failed ? `Trade could not read its price for ${symbol} just now. Try again in a minute.`
+        : archived ? `No price: ${symbol} is archived here, so Trade shows no chart for its ticker.`
+            : `Trade has no price of its own for ${symbol}.`;
+    return html`<section aria-labelledby="price-h" class="mk-price"><h2 id="price-h">Price</h2>
+<p class="muted" data-price="${failed ? 'failed' : 'none'}">${why}${theirs ? ' The chart below is TradingView\'s, delayed, and not checked by Trade.' : ''}</p>${raw(theirs)}</section>`;
+}
+
 /** The instrument page's price section: the quote, where it came from, the chart and its range. */
-function priceSection({ quote, points, range, symbol, kind = null, keepMs = Infinity }) {
-    if (!quote) return kind === 'equity' ? html`<section aria-labelledby="price-h" class="mk-price"><h2 id="price-h">Price</h2>${tradingview.priceOf(symbol)}</section>` : '';
+function priceSection({ quote, points, range, symbol, kind = null, keepMs = Infinity, archived = false, failed = false }) {
+    if (!quote) return kind === 'equity' || failed ? noPrice({ symbol, kind, archived, failed }) : '';
     const e = quote.extra || {};
     // A source whose terms let us keep a day of its prices: our chart is that day, and the month is TradingView's.
     const longRun = keepMs >= 7 * 86_400_000;
     return html`<section aria-labelledby="price-h" class="mk-price"><h2 id="price-h">Price</h2>
 <p class="mk-now"><span class="mk-big">${money(quote.price)}</span> ${change(quote.change_24h_pct)} <small>${e.day ? 'on the day' : '24 h'}</small> ${quote.change_7d_pct != null ? html`${change(quote.change_7d_pct)} <small>7 d</small>` : ''}</p>
 <p class="muted">As of ${when(quote.as_of)}, ${creditLine(quote.source) || html`read from ${SOURCES[quote.source.split(':')[0]] || quote.source}`}${e.note ? `, ${e.note}` : ''}.</p>
-${longRun ? html`${rangeTabs(`/i/${encodeURIComponent(symbol)}`, range)}${raw(String(chart(points, { label: `${symbol} price` })))}` : html`${raw(String(chart(points, { label: `${symbol} price, the last day` })))}${!quote.rank || quote.rank <= 50 ? tradingview.priceOf(symbol, quote.kind) : ''}`}
+${longRun ? html`${rangeTabs(`/i/${encodeURIComponent(symbol)}`, range)}${raw(String(chart(points, { label: `${symbol} price` })))}` : html`${raw(String(chart(points, { label: `${symbol} price, the last day` })))}${!archived && (!quote.rank || quote.rank <= 50) ? tradingview.priceOf(symbol, quote.kind) : ''}`}
 <dl class="mk-facts">${quote.market_cap != null ? html`<dt>Market cap</dt><dd>${money(quote.market_cap)}</dd>` : ''}${quote.volume_24h != null ? html`<dt>Volume, 24 h</dt><dd>${money(quote.volume_24h)}</dd>` : ''}${quote.high_24h != null ? html`<dt>${e.day ? 'Day\'s range' : '24 h range'}</dt><dd>${money(quote.low_24h)} – ${money(quote.high_24h)}</dd>` : ''}${e.open != null ? html`<dt>Open</dt><dd>${money(e.open)}</dd>` : ''}${e.shares_volume != null ? html`<dt>Shares traded</dt><dd>${Number(e.shares_volume).toLocaleString('en-US', { maximumFractionDigits: 0 })}</dd>` : ''}${e.ath ? html`<dt>All-time high</dt><dd>${money(e.ath)}${e.ath_date ? ` (${String(e.ath_date).slice(0, 10)})` : ''}</dd>` : ''}${e.circulating_supply ? html`<dt>In circulation</dt><dd>${Number(e.circulating_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}${e.max_supply ? ` of ${Number(e.max_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}</dd>` : ''}${quote.rank ? html`<dt>Rank by market cap</dt><dd>${quote.rank}</dd>` : ''}</dl>
 ${rights.may(quote.source, 'pass_on') ? html`<p class="muted">History: <a href="/api/v1/history/${encodeURIComponent(symbol)}?range=${range}">/api/v1/history/${symbol}?range=${range}</a></p>` : ''}</section>`;
 }
