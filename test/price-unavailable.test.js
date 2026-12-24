@@ -76,6 +76,33 @@ const frames = (out) => (String(out).match(/<iframe /g) || []).length;
         assert.strictEqual(line(d.text).length, 0);
     });
 
+    await check('the page: a failed read is kept by no cache, so the price shows again as soon as reads work', async () => {
+        const plain = await t.get('/i/LIVE');
+        assert.match(plain.headers.get('cache-control'), /^public, max-age=60/, 'a plain page stays cacheable');
+        const real = markets.quote;
+        markets.quote = async () => { throw new Error('database unavailable'); };
+        try {
+            const r = await t.get('/i/LIVE');
+            assert.strictEqual(line(r.text)[0], 'failed');
+            assert.match(r.headers.get('cache-control'), /no-store/, '"just now" is not kept for a minute, or stale for an hour');
+            assert.ok(!/public/.test(r.headers.get('cache-control')));
+        } finally { markets.quote = real; }
+    });
+
+    await check('the page: a quote whose history read fails says so in the Price section; the page is not a 500', async () => {
+        const real = markets.history;
+        markets.history = async () => { throw new Error('database unavailable'); };
+        try {
+            const r = await t.get('/i/OWN-USD');
+            assert.strictEqual(r.status, 200);
+            assert.strictEqual(line(r.text)[0], 'failed');
+            assert.match(r.text, /Trade could not read its price for OWN-USD just now\./);
+            assert.match(r.headers.get('cache-control'), /no-store/);
+        } finally { markets.history = real; }
+        const d = await t.get('/i/OWN-USD');
+        assert.match(d.text, /\$8\.00/, 'read again, its price is back');
+    });
+
     await t.close();
     done();
 })();
