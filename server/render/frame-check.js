@@ -6,7 +6,8 @@
  * and TradingView's widgets, like most embeds that offer a theme, name it there (colorTheme in the JSON after the '#').
  *
  *   PROBE     an expression to evaluate in a loaded page (DevTools Runtime.evaluate, `br eval`, the browser harness):
- *             { theme, mode, frames: [{ title, host, asked }] }, every frame from another http(s) origin
+ *             { ready, theme, mode, frames: [{ title, host, asked }] }, every frame from another http(s) origin; ready is
+ *             document.readyState, and while it is 'loading' the frames further down have not been read yet
  *   judge     the same frames, each with its verdict: 'match', 'mismatch' (flag it), 'unknown' (its address names no
  *             theme, so nobody can tell from outside) or 'no page mode' (no theme loader ran)
  *   format    one line per frame, for a person
@@ -15,8 +16,13 @@
 
 // Runs in the page too (PROBE carries its source), so it is plain ES5 and needs nothing around it.
 function askedTheme(src) {
-    var s = String(src || '');
-    try { s = decodeURIComponent(s); } catch (e) { /* a stray % leaves the address as it is */ }
+    // Each run of escapes on its own: one stray % elsewhere (label=100%) must not leave an encoded colorTheme unread. A run that
+    // is not UTF-8 keeps its plain ASCII escapes decoded, so %E0%22 still gives the quote.
+    var s = String(src || '').replace(/(?:%[0-9A-Fa-f]{2})+/g, function (run) {
+        try { return decodeURIComponent(run); } catch (e) {
+            return run.replace(/%([0-7][0-9A-Fa-f])/g, function (x, h) { return String.fromCharCode(parseInt(h, 16)); });
+        }
+    });
     var m = /(?:^|[?&#{,;"'\s])(?:color[-_]?)?(?:theme|scheme)["']?\s*[:=]\s*["']?(light|dark)(?![\w-])/i.exec(s);
     return m ? m[1].toLowerCase() : null;
 }
@@ -25,7 +31,7 @@ const PROBE = `(function(){var askedTheme=${askedTheme.toString()};var d=documen
     + 'var frames=Array.prototype.map.call(d.querySelectorAll(\'iframe\'),function(f){var src=f.getAttribute(\'src\')||\'\',u;'
     + 'try{u=new URL(src,location.href)}catch(e){return null}if(!/^https?:$/.test(u.protocol)||u.origin===location.origin)return null;'
     + 'return{title:f.getAttribute(\'title\')||\'\',host:u.host,asked:askedTheme(src)}}).filter(Boolean);'
-    + 'return{theme:h.getAttribute(\'data-theme\')||\'\',mode:m===\'light\'||m===\'dark\'?m:null,frames:frames}})()';
+    + 'return{ready:d.readyState,theme:h.getAttribute(\'data-theme\')||\'\',mode:m===\'light\'||m===\'dark\'?m:null,frames:frames}})()';
 
 function judge(seen) {
     const mode = seen && seen.mode;

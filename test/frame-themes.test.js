@@ -19,7 +19,7 @@ const unescape = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replac
 
 // The page as a browser holds it, as far as the probe and TradingView's picker look: <html>'s mode, its iframes (a frame
 // that is replaced takes its place), and the inline picker scripts run in order. Other scripts are not run.
-function page(body, mode, { picker = true } = {}) {
+function page(body, mode, { picker = true, ready = 'complete' } = {}) {
     const html = { getAttribute: (n) => (n === 'data-theme-mode' ? mode : n === 'data-theme' ? (mode === 'light' ? 'bright' : mode ? 'vibe' : null) : null) };
     const frames = [];
     const parent = { replaceChild: (n, o) => { frames[frames.indexOf(o)] = n; } };
@@ -29,7 +29,7 @@ function page(body, mode, { picker = true } = {}) {
         setAttribute: (n, v) => { a[n] = v; },
         cloneNode: () => frame({ ...a }),
     });
-    const document = { documentElement: html, querySelectorAll: (sel) => (sel === 'iframe' ? frames : sel === 'iframe[data-tv-light]' ? frames.filter((f) => 'data-tv-light' in f.a) : []) };
+    const document = { readyState: ready, documentElement: html, querySelectorAll: (sel) => (sel === 'iframe' ? frames : sel === 'iframe[data-tv-light]' ? frames.filter((f) => 'data-tv-light' in f.a) : []) };
     const window = { document, location: { href: `${ORIGIN}/`, origin: ORIGIN }, URL, addEventListener() {} };
     window.window = window;
     vm.createContext(window);
@@ -53,6 +53,11 @@ function page(body, mode, { picker = true } = {}) {
         assert.strictEqual(askedTheme('https://maps.example/embed?q=themeless'), null, 'no theme named');
         assert.strictEqual(askedTheme('https://x.example/?theme=darkest'), null, 'not a theme it knows');
         assert.strictEqual(askedTheme('https://x.example/#%E0%A4%A'), null, 'a broken escape is no error');
+        // One stray % elsewhere in the address must not hide the theme: before, the whole address stayed encoded and a dark chart was "unknown".
+        const tvDark = tv.priceOf('AAPL').toString().match(/ src="([^"]+)"/)[1].replace(/&amp;/g, '&');
+        assert.strictEqual(askedTheme(tvDark.replace('?locale=en', '?locale=en&label=100%')), 'dark', 'a stray % in the query');
+        assert.strictEqual(askedTheme('https://x.example/w?a=%E0%A4#%E0%7B%22colorTheme%22%3A%22dark%22%7D'), 'dark', 'an escape run that is not UTF-8');
+        assert.strictEqual(askedTheme('https://x.example/w?title=caf%C3%A9&theme=light'), 'light');
     });
 
     const t = await boot();
@@ -91,6 +96,8 @@ function page(body, mode, { picker = true } = {}) {
         assert.deepStrictEqual(rows.map((r) => [r.host, r.asked, r.verdict]), [['charts.example', 'dark', 'mismatch'], ['maps.example', null, 'unknown']]);
         assert.deepStrictEqual(flagged(rows).map((r) => r.title), ['Other chart']);
         assert.match(format('390 /x', { theme: 'bright', mode: 'light', frames: [] }), /no frame from another site/);
+        assert.strictEqual(page(body, 'light', { ready: 'loading' }).probe().ready, 'loading', 'the probe says when the page is still loading');
+        assert.strictEqual(page(body, 'light').probe().ready, 'complete');
     });
 
     await check('the script: Bright on /stocks and /i/AAPL at 390 and 1280 unless told otherwise', async () => {
@@ -112,7 +119,7 @@ function page(body, mode, { picker = true } = {}) {
             let seen = null;
             return {
                 state, send: async () => ({}), close: async () => {},
-                goto: async (url) => { const a = answers[new URL(url).pathname]; state.doc = a.doc; seen = a.seen; return true; },
+                goto: async (url) => { const a = answers[new URL(url).pathname]; state.doc = a.doc; seen = a.seen; return a.settled !== false; },
                 evaluate: async () => seen,
             };
         };
@@ -121,8 +128,8 @@ function page(body, mode, { picker = true } = {}) {
     }
 
     await check('the script: a page that did not load, or did not take the theme, is never a pass', async () => {
-        const blank = { theme: '', mode: null, frames: [] };
-        const good = { theme: 'bright', mode: 'light', frames: [{ title: 'c', host: 'www.tradingview-widget.com', asked: 'light' }] };
+        const blank = { ready: 'complete', theme: '', mode: null, frames: [] };
+        const good = { ready: 'complete', theme: 'bright', mode: 'light', frames: [{ title: 'c', host: 'www.tradingview-widget.com', asked: 'light' }] };
         const ok = { status: 200 };
         // Nothing listening: Chrome's error page, no theme, no frame.
         let r = await runScript({ '/stocks': { doc: { status: null, error: 'net::ERR_CONNECTION_REFUSED' }, seen: blank } });
@@ -138,6 +145,16 @@ function page(body, mode, { picker = true } = {}) {
         assert.match(r.lines.join('\n'), /the page shows no theme, not bright/);
         r = await runScript({ '/stocks': { doc: ok, seen: { ...good, theme: 'frost', mode: 'dark', frames: [] } } });
         assert.deepStrictEqual([r.bad, r.failed], [2, 0], 'another theme than the one asked for');
+        // A 200 whose body is still arriving when goto gives up (a slow server): the head took the theme, the chart below is not
+        // there yet. Before, that read as "no frame from another site" and passed; seen in Chrome with a server that stalls 20 s.
+        r = await runScript({ '/stocks': { doc: ok, settled: false, seen: { ...good, ready: 'loading', frames: [] } } });
+        assert.deepStrictEqual([r.bad, r.failed], [0, 2], 'a page still loading was not checked');
+        assert.match(r.lines.join('\n'), /did not load: the page was still loading when the wait ran out/);
+        r = await runScript({ '/stocks': { doc: ok, seen: null } });
+        assert.deepStrictEqual([r.bad, r.failed], [0, 2], 'nothing read from the page');
+        // A page that is parsed but whose network never went quiet has every frame in it: it is checked.
+        r = await runScript({ '/stocks': { doc: ok, settled: false, seen: { ...good, ready: 'interactive' } } });
+        assert.deepStrictEqual([r.bad, r.failed], [0, 0]);
         r = await runScript({ '/stocks': { doc: ok, seen: good }, '/i/AAPL': { doc: { status: 200 }, seen: good } });
         assert.deepStrictEqual([r.bad, r.failed], [0, 0], 'Bright with a light chart passes');
     });

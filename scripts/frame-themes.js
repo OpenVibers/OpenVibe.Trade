@@ -11,7 +11,8 @@
  *
  * base defaults to the dev server (http://127.0.0.1:4860). Exit 0: every frame matches (or names no theme, listed
  * as unknown); 1: a frame asks for the other theme, or the page did not take the theme; 2: no Chrome or a bad run
- * (no path to check, or a page that did not load with a 2xx: nothing there was checked, so it is never a pass).
+ * (no path to check, or a page that did not load with a 2xx or was still loading when read: nothing there was checked,
+ * so it is never a pass).
  */
 const harness = require('openvibe-shared/browser-harness');
 const { PROBE, judge, flagged, format } = require('../server/render/frame-check');
@@ -44,7 +45,7 @@ async function check(o, { browser, log = console.log, open = harness.openPage } 
                 const page = await open(browser, context, { width });
                 try {
                     await page.send('Network.setCookie', { name: 'ov_theme_id', value: o.theme, url: o.base });
-                    await page.goto(o.base + p);
+                    const settled = await page.goto(o.base + p);
                     // A refused connection, a 5xx or a 404 leaves an error page with no frame and no theme: nothing was checked.
                     const doc = page.state && page.state.doc;
                     if (!doc || !(doc.status >= 200 && doc.status < 300)) {
@@ -53,6 +54,13 @@ async function check(o, { browser, log = console.log, open = harness.openPage } 
                         continue;
                     }
                     const seen = await page.evaluate(PROBE);
+                    // goto gives up after its wait (15 s). A body still arriving then is read only up to where it got: the frames
+                    // below are not in the page yet, and "no frame from another site" would pass a dark chart nobody saw.
+                    if (!seen || (seen.ready !== 'interactive' && seen.ready !== 'complete')) {
+                        failed++;
+                        log(`${width} ${p}  did not load: ${seen ? `the page was still ${seen.ready || 'loading'}` : 'nothing could be read'}${settled ? '' : ' when the wait ran out'}`);
+                        continue;
+                    }
                     const rows = judge(seen);
                     const wrongTheme = (seen && seen.theme) !== o.theme;
                     if (flagged(rows).length || wrongTheme) bad++;
