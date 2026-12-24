@@ -104,6 +104,26 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.ok(d.gaps.some((g) => /^Left out \(repeats an earlier fact\): Trade flagged it/.test(g)), "Trade's signal restating the filing fact");
     });
 
+    await check('the guard reads a small or scaled amount too: "$5 a share" for $50, "$3 trillion" for $3,000,000', async () => {
+        answer = (input) => ({
+            summary: `${input.person.name} is a chief executive. He sold shares worth $3 trillion.`,
+            facts: [
+                { text: 'He sold 60,000 shares at $5 a share.', date: '2026-12-02', citations: [1] },
+                { text: 'He sold 60,000 shares for $3 trillion.', date: '2026-12-02', citations: [1] },
+                { text: 'He sold 60,000 shares at $50.00 a share for $3,000,000.', date: '2026-12-02', citations: [1] },
+            ],
+            citations: [], gaps: [],
+        });
+        t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
+        assert.deepStrictEqual(await D.make({ kind: 'person', key: 'ppl_0001111111' }), { made: true });
+        const d = await D.latest('person', 'ppl_0001111111');
+        assert.strictEqual(d.summary, 'Anthony E Stark is a chief executive.');
+        assert.deepStrictEqual(d.facts.map((f) => f.text), ['Stark sold 60,000 shares at $50.00 a share for $3,000,000.']);
+        assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): Stark sold 60,000 shares at \$5 a share/.test(g)), JSON.stringify(d.gaps));
+        assert.ok(d.gaps.some((g) => /^Left out \(a number its sources do not state\): Stark sold 60,000 shares for \$3 trillion/.test(g)), JSON.stringify(d.gaps));
+        assert.ok(d.gaps.some((g) => /^Left out of the summary \(a number no source states\): Stark sold shares worth \$3 trillion/.test(g)), JSON.stringify(d.gaps));
+    });
+
     await check('advice is refused; the daily cap holds', async () => {
         answer = () => ({ summary: 'You should buy ACME now.', facts: [], citations: [], gaps: [] });
         t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();

@@ -384,6 +384,45 @@ const quiet = { log() {}, warn() {}, error() {} };
         } finally { aiOutput = keepOutput; }
     });
 
+    await check('a small or scaled amount is checked too: "$4.16 trillion" for 416,161,000,000, "$0.20" for an EPS of 2.02', async () => {
+        const s = await t.instrument({ symbol: 'SCAL', name: 'Scale Words Inc.', cik: '1001003' });
+        await t.ctx.facts.record(s);
+        await resetBriefs();
+        const fy = (input) => input.sources.findIndex((x) => /Revenue \(year\)/.test(x.title));
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const EPS = 'Diluted EPS for the quarter was $2.02.';
+        const WRONG = ['Annual revenue was $4.16 trillion.', 'Annual revenue was $4.2tn.', 'Annual revenue was $4.16T.', 'Annual revenue was a $4.2-billion figure.',
+            'Diluted EPS for the quarter was $0.20.', 'Diluted EPS for the quarter was 0.2 USD a share.'];
+        const keepOutput = aiOutput;
+
+        // A brief kept by the release before this one: what it shows is read again with the same rule.
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_scale_before', 'old-model', 'report', ?)`)
+            .run('tbr_scale_before', s.id, `${WRONG[0]} ${EPS}`, JSON.stringify(WRONG.concat(EPS).map((text) => ({ text, cites: [] }))), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(s);
+        assert.strictEqual(shown.summary, EPS, 'an old brief shows no trillion Trade does not hold');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), [EPS], 'nor a scaled or small amount Trade does not hold');
+        assert.strictEqual((await t.ctx.briefs.recent(50)).find((b) => b.symbol === 'SCAL').summary, EPS, 'nor its card on the home');
+        const page = (await t.get('/i/SCAL/brief')).text;
+        assert.ok(!page.includes('trillion') && !page.includes('$0.20') && page.includes(EPS), 'nor its page');
+
+        aiOutput = (input) => ({
+            summary: `${WRONG[0]} ${EPS}`,
+            observations: WRONG.map((text) => ({ text, citations: [/EPS/.test(text) ? eps(input) : fy(input)] })).concat({ text: EPS, citations: [eps(input)] }),
+            citations: [fy(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(s, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(s);
+            assert.strictEqual(b.summary, EPS, 'the sentence with a trillion no source states is left out when kept');
+            assert.deepStrictEqual(b.points.map((p) => p.text), [EPS], `only the stated EPS stays: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, WRONG.length, JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(s.id);
+            assert.ok(!/trillion|tn\.|\$0\.20/.test(`${row.summary} ${row.points}`), 'never stored either');
+        } finally { aiOutput = keepOutput; }
+    });
+
     await t.close();
     done();
 })();
