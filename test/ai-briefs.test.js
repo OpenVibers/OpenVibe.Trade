@@ -423,6 +423,52 @@ const quiet = { log() {}, warn() {}, error() {} };
         } finally { aiOutput = keepOutput; }
     });
 
+    await check('dollar-amount-in-year-range: "$2000" is an amount, not a year: "Cash was $2000" for a source\'s $50 is left out', async () => {
+        const { grounded, amounts } = require('../server/domain/grounding');
+        assert.strictEqual(grounded('Cash was $2000.', 'Cash was $50'), false, 'a dollar amount from 1900 to 2100 is checked');
+        for (const text of ['Cash was 2000 USD.', 'Cash was USD 2000.', 'Cash was 2000 dollars.', 'Cash was $ 2024.']) assert.strictEqual(grounded(text, 'Cash was $50'), false, text);
+        assert.strictEqual(grounded('Cash was 5 USD.', 'Cash was $50'), false, 'a small amount with its currency named is checked too');
+        assert.strictEqual(grounded('Cash was $2000.', 'Cash was $2,000'), true, 'the amount a source states stays');
+        assert.strictEqual(grounded('In 2024 cash was $50.', 'Cash was $50'), true, 'a bare year is still not an amount');
+        assert.deepStrictEqual(amounts('In fiscal 2025 cash was $2000.'), [2000]);
+
+        const y = await t.instrument({ symbol: 'YEAR', name: 'Year Range Inc.', cik: '1001004' });
+        await t.ctx.facts.record(y);
+        await resetBriefs();
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const EPS = 'Diluted EPS for the quarter was $2.02.';
+        const WRONG = ['Diluted EPS for the quarter was $2000.', 'Cash was $2025.', 'Cash was 1999 USD.'];
+        const keepOutput = aiOutput;
+
+        // A brief kept before this rule, shown again: the dollar amount in the year range is left out too.
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_year_before', 'old-model', 'report', ?)`)
+            .run('tbr_year_before', y.id, `${EPS} ${WRONG[1]}`, JSON.stringify(WRONG.concat(EPS).map((text) => ({ text, cites: [] }))), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(y);
+        assert.strictEqual(shown.summary, EPS, 'an old brief shows no "$2025" Trade does not hold');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), [EPS]);
+        assert.strictEqual((await t.ctx.briefs.recent(50)).find((b) => b.symbol === 'YEAR').summary, EPS, 'nor its card on the home');
+        const page = (await t.get('/i/YEAR/brief')).text;
+        assert.ok(!page.includes('$2025') && !page.includes('$2000') && page.includes(EPS), 'nor its page');
+
+        aiOutput = (input) => ({
+            summary: `${EPS} ${WRONG[1]}`,
+            observations: WRONG.map((text) => ({ text, citations: [eps(input)] })).concat({ text: EPS, citations: [eps(input)] }),
+            citations: [eps(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(y, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(y);
+            assert.strictEqual(b.summary, EPS, 'the sentence with "$2025" is left out when kept');
+            assert.deepStrictEqual(b.points.map((p) => p.text), [EPS], `only the stated EPS stays: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, WRONG.length, JSON.stringify(b.gaps));
+            assert.ok(b.gaps.some((g) => /^Left out of the summary \(an amount no source states\): Cash was \$2025/.test(g)), JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
+            assert.ok(!/\$2000|\$2025|1999 USD/.test(`${row.summary} ${row.points}`), 'never stored either');
+        } finally { aiOutput = keepOutput; }
+    });
+
     await t.close();
     done();
 })();

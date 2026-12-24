@@ -6,6 +6,8 @@
  * a digit added or lost ("128,310,000,000" for 12,831,000,000, UI note #1418) or the wrong scale ("12.8 million") does not.
  * Small counts are not checked: a bare whole number of 10 or less ("3 filings"). A small amount is: one with a dollar
  * sign, a fraction or a scale ("$0.20" for 2.02 lost a digit, "$4.16 trillion" for 416,161,000,000 has a zero added).
+ * A whole number from 1900 to 2100 is a year only when nothing marks it as money: "$2000", "2000 USD", "USD 2000" and
+ * "2000 dollars" are amounts and are checked ("Cash was $2000" for a source's $50 is left out, review of 12-24).
  *
  *   amounts(text)               the amounts a text states, as numbers
  *   grounded(text, sourceText)  every amount of text is one sourceText states
@@ -14,6 +16,9 @@ const MONTHS = 'January|February|March|April|May|June|July|August|September|Octo
 const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, mn: 1e6, billion: 1e9, b: 1e9, bn: 1e9, trillion: 1e12, t: 1e12, tn: 1e12, trn: 1e12 };
 const WORDS = 'thousand|million|billion|trillion';
+// A currency named after or before the number: "2000 USD", "5 US dollars", "USD 2000".
+const CURRENCY_AFTER = /^\s*(?:USD|US\s?dollars?|dollars?)\b/i;
+const CURRENCY_BEFORE = /\bUSD\s*$/i;
 // "$7.95M", "4.2 billion", "4.2 billions", "$4.2-billion", "1.2tn"; "10-K" is a form, not ten thousand.
 const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*((?:${WORDS})s?|mn|bn|tn|trn|[kmbt])|-((?:${WORDS})s?))?\\b`, 'gi');
 
@@ -25,9 +30,10 @@ function read(text) {
         const v = Number(m[2].replace(/,/g, ''));
         if (!Number.isFinite(v)) continue;
         const scale = m[3] || m[4];
-        if (!scale && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
+        const money = Boolean(m[1]) || CURRENCY_AFTER.test(t.slice(m.index + m[0].length)) || CURRENCY_BEFORE.test(t.slice(0, m.index));
+        if (!scale && !money && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
         const value = scale ? v * SCALE[scale.toLowerCase().replace(/(?<=[a-z]{4})s$/, '')] : v;
-        out.push({ value, count: !scale && !m[1] && Number.isInteger(v) && v <= 10 });
+        out.push({ value, count: !scale && !money && Number.isInteger(v) && v <= 10 });
     }
     return out;
 }
