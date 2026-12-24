@@ -75,6 +75,7 @@ npm run dev                 # http://127.0.0.1:4860
 npm test                    # every test/*.test.js, PGlite + mock Network/Sources
 npm test -- schedule        # only matching files
 npm run test:pg             # the same on PostgreSQL
+npm run check:frames -- <base>   # Chrome: does each frame from another site ask for the page's theme (Bright, /stocks, /i/AAPL)
 ```
 
 `test/run.js` uses `openvibe-shared/test-runner` (60 s, serial); PGlite plus in-process Network and

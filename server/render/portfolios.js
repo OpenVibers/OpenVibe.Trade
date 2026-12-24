@@ -28,7 +28,7 @@ function portfoliosPage({ signedIn, mine, board, csrf, loginHref, notice: n, cas
 <p class="muted">${PAPER}</p>
 ${notice(n)}
 ${signedIn ? html`<section aria-labelledby="pf-mine"><h2 id="pf-mine">Yours</h2>
-${mine.length ? html`<ul class="pf-cards">${mine.map((s) => html`<li><a href="${href(s)}"><strong>${s.name}</strong><span class="mk-big">${usd(s.value, 0)}</span>${pct(s.return_pct)}</a><small>${s.positions.length} position${s.positions.length === 1 ? '' : 's'} · ${usd(s.cash, 0)} cash${s.public ? ' · on the leaderboard' : ' · only you'}</small></li>`)}</ul>` : html`<p class="empty">None yet. Start one below.</p>`}
+${mine.length ? html`<ul class="pf-cards">${mine.map((s) => html`<li><a href="${href(s)}"><strong>${s.name}</strong><span class="mk-big">${usd(s.value, 0)}</span>${pct(s.return_pct)}</a><small>${s.positions.length} position${s.positions.length === 1 ? '' : 's'} · ${usd(s.cash, 0)} cash${s.value == null ? ' · worth not known' : ''}${s.public ? ' · on the leaderboard' : ' · only you'}</small></li>`)}</ul>` : html`<p class="empty">None yet. Start one below.</p>`}
 <h3>Start one</h3>
 <form method="post" action="/portfolios" class="pf-form">${csrfField(csrf)}
 <label>Name <input name="name" maxlength="60" required placeholder="Big tech"></label>
@@ -47,6 +47,7 @@ function portfolioPage({ s, mine, csrf, notice: n, shownAsDefault = '' }) {
 <p class="muted">${PAPER}</p>
 ${notice(n)}
 <p class="pf-total"><span class="mk-big">${usd(s.value)}</span> ${pct(s.return_pct)} <small>since ${s.created_at.slice(0, 10)}, from ${usd(s.cash_start, 0)}</small></p>
+${s.unpriced && s.unpriced.length ? html`<p class="muted">Worth not known: Trade has no price it may show for ${s.unpriced.join(', ')} right now.${s.public ? ' It is not ranked until it has one.' : ''}</p>` : ''}
 <dl class="mk-facts"><dt>Cash</dt><dd>${usd(s.cash)}</dd><dt>In positions</dt><dd>${usd(s.held)}</dd>${s.realized ? html`<dt>Gained on what was taken out</dt><dd>${usd(s.realized)}</dd>` : ''}</dl>
 <section aria-labelledby="pf-pos"><h2 id="pf-pos">Positions</h2>
 ${s.positions.length ? html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Positions"><table class="pp-table"><thead><tr><th scope="col">Holding</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Average cost</th><th scope="col" class="num">Price</th><th scope="col" class="num">Worth</th><th scope="col" class="num">Gain</th>${mine ? html`<th scope="col"><span class="sr-only">Take out</span></th>` : ''}</tr></thead>
