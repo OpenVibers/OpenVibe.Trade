@@ -12,6 +12,10 @@
  *   summary(p)             positions (quantity, average cost, price, value, gain), cash, value, return, the moves
  *   leaderboard({ limit }) shown portfolios by return
  *
+ * A position is worth what a quote Trade may show today says (ctx.rights 'show'). Without one (the source's terms
+ * withdrawn, its copy deleted) its worth, the portfolio's worth and its return are null, "not known", and never the
+ * price it last moved at; `unpriced` names those positions, and the leaderboard leaves such a portfolio out.
+ *
  * A move needs a fresh quote: within two hours for coins and metals (read every few minutes), within five days for a
  * stock (each day's close). Cash never goes below zero and a position never below none.
  */
@@ -23,6 +27,12 @@ const DAY = 24 * HOUR;
 const PER_PERSON = 10;
 const MOVES_PER_PORTFOLIO = 2000;
 const CASH = Object.freeze({ min: 1000, max: 10_000_000, start: 100_000 });
+// What a sale leaves of a position taken all out is a rounding remainder, not a holding: quantities are summed as
+// doubles here and as numerics in SQL, so taking 476.19047619047616 out of 333.3333333333333 + 142.85714285714286 can
+// leave 1e-14 (or 2e-10 of a cheap coin bought by the million). Under a trillionth of what was put in (or of one) it
+// is closed, the same in summary() and leaderboard(), so it neither hides the worth nor costs the rank.
+const CLOSED = 1e-12;
+const closed = (quantity, bought) => quantity <= CLOSED * Math.max(1, bought);
 const fresh = (kind) => (kind === 'equity' || kind === 'fund' ? 5 * DAY : 2 * HOUR);
 const n = (v) => (v == null ? null : Number(v));
 const round = (v, d = 2) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** d) / 10 ** d);
@@ -157,54 +167,56 @@ function createPortfolios({ store, ctx }) {
                 const qty = Number(m.quantity);
                 const price = Number(m.price);
                 cash -= qty * price;
-                const pos = by.get(m.instrument_id) || { instrument_id: m.instrument_id, symbol: m.symbol, name: m.name, kind: m.kind, quantity: 0, cost: 0, realized: 0, last_move: m.price };
-                if (qty > 0) { pos.quantity += qty; pos.cost += qty * price; } else {
+                const pos = by.get(m.instrument_id) || { instrument_id: m.instrument_id, symbol: m.symbol, name: m.name, kind: m.kind, quantity: 0, bought: 0, cost: 0, realized: 0 };
+                if (qty > 0) { pos.quantity += qty; pos.bought += qty; pos.cost += qty * price; } else {
                     const avg = pos.quantity > 0 ? pos.cost / pos.quantity : price;
                     pos.realized += -qty * (price - avg);
                     pos.cost -= -qty * avg;
                     pos.quantity += qty;
-                    if (pos.quantity < 1e-12) { pos.quantity = 0; pos.cost = 0; }
+                    if (closed(pos.quantity, pos.bought)) { pos.quantity = 0; pos.cost = 0; }
                 }
-                pos.last_move = price;
                 by.set(m.instrument_id, pos);
             }
             const quotes = new Map((await q.quotes.all([...by.keys()], ctx.rights.allowed('show'))).map((r) => [r.instrument_id, r]));
             const positions = [];
+            const unpriced = [];
             let held = 0;
             for (const pos of by.values()) {
                 if (pos.quantity <= 0) continue;
                 const qd = quotes.get(pos.instrument_id);
-                const price = qd ? Number(qd.price) : Number(pos.last_move);
-                const value = pos.quantity * price;
-                held += value;
+                const price = qd ? Number(qd.price) : null;
+                const value = qd ? pos.quantity * price : null;
+                if (qd) held += value; else unpriced.push(pos.symbol);
                 positions.push({ symbol: pos.symbol, name: pos.name, kind: pos.kind, quantity: pos.quantity, average_cost: round(pos.cost / pos.quantity, 6), price,
-                    price_as_of: qd ? new Date(Number(qd.as_of)).toISOString() : null, source: qd ? qd.source : null, value: round(value), gain: round(value - pos.cost),
-                    gain_pct: pos.cost > 0 ? round((value / pos.cost - 1) * 100) : null });
+                    price_as_of: qd ? new Date(Number(qd.as_of)).toISOString() : null, source: qd ? qd.source : null, value: round(value), gain: qd ? round(value - pos.cost) : null,
+                    gain_pct: qd && pos.cost > 0 ? round((value / pos.cost - 1) * 100) : null });
             }
-            positions.sort((a, b) => b.value - a.value);
-            const value = cash + held;
+            positions.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity) || (a.symbol < b.symbol ? -1 : 1));
+            const value = unpriced.length ? null : cash + held;
             const start = Number(p.cash_start);
             return {
                 id: p.id, name: p.name, public: Boolean(p.public), public_name: p.public ? p.public_name : null, created_at: iso(p.created_at), updated_at: iso(p.updated_at),
-                cash_start: start, cash: round(cash), held: round(held), value: round(value), return_pct: round((value / start - 1) * 100),
+                cash_start: start, cash: round(cash), held: unpriced.length ? null : round(held), value: round(value), return_pct: value == null ? null : round((value / start - 1) * 100), unpriced,
                 realized: round([...by.values()].reduce((a, x) => a + x.realized, 0)), positions,
                 moves: moves.slice(-200).reverse().map((m) => ({ symbol: m.symbol, quantity: Number(m.quantity), price: Number(m.price), price_as_of: new Date(Number(m.price_as_of)).toISOString(), source: m.source, at: iso(m.created_at) })),
             };
         },
 
-        /** Shown portfolios a day old or more, with at least one move, by return. */
+        /** Shown portfolios a day old or more, with at least one move and every position priced by a quote it may show, by return. */
         async leaderboard({ limit = 50 } = {}) {
             const rows = await db.prepare(`WITH pos AS (
-                    SELECT m.portfolio_id, m.instrument_id, sum(m.quantity) AS qty, sum(m.quantity * m.price) AS spent
+                    SELECT m.portfolio_id, m.instrument_id, sum(m.quantity) AS qty, sum(m.quantity * m.price) AS spent,
+                           sum(m.quantity) > ${CLOSED} * GREATEST(1, COALESCE(sum(m.quantity) FILTER (WHERE m.quantity > 0), 0)) AS open
                       FROM trade_portfolio_moves m JOIN trade_portfolios p ON p.id = m.portfolio_id WHERE p.public GROUP BY 1, 2),
                 v AS (
                     SELECT p.id, p.name, p.public_name, p.cash_start, p.created_at,
                            p.cash_start - COALESCE(sum(pos.spent), 0) AS cash,
-                           COALESCE(sum(CASE WHEN pos.qty > 0 THEN pos.qty * COALESCE(qt.price, pos.spent / NULLIF(pos.qty, 0)) ELSE 0 END), 0) AS held,
-                           count(*) FILTER (WHERE pos.qty > 0)::int AS positions
+                           COALESCE(sum(CASE WHEN pos.open THEN pos.qty * qt.price ELSE 0 END), 0) AS held,
+                           count(*) FILTER (WHERE pos.open)::int AS positions,
+                           count(*) FILTER (WHERE pos.open AND qt.price IS NULL)::int AS unpriced
                       FROM trade_portfolios p JOIN pos ON pos.portfolio_id = p.id LEFT JOIN trade_quotes qt ON qt.instrument_id = pos.instrument_id AND split_part(qt.source, ':', 1) = ANY(?::text[])
                      WHERE p.public AND p.created_at <= ? GROUP BY p.id)
-                SELECT *, (cash + held) AS value, ((cash + held) / cash_start - 1) * 100 AS return_pct FROM v ORDER BY return_pct DESC, created_at LIMIT ?`)
+                SELECT *, (cash + held) AS value, ((cash + held) / cash_start - 1) * 100 AS return_pct FROM v WHERE unpriced = 0 ORDER BY return_pct DESC, created_at, id LIMIT ?`)
                 .all(ctx.rights.allowed('show'), store.now() - DAY, Math.min(Math.max(Number(limit) || 50, 1), 200));
             return rows.map((r, k) => ({ rank: k + 1, id: r.id, name: r.name, shown_as: r.public_name, since: iso(r.created_at), positions: r.positions,
                 cash_start: n(r.cash_start), value: round(n(r.value)), return_pct: round(n(r.return_pct)) }));
