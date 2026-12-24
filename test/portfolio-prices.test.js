@@ -14,8 +14,8 @@ const quiet = { log() {}, warn() {}, error() {} };
 (async () => {
     // the terms with the stock source can be withdrawn mid-test, as a source's can
     const agreed = agreedWith('massive');
-    let withdrawn = false;
-    const rights = { ...agreed, allowed: (use) => agreed.allowed(use).filter((id) => !(withdrawn && id === 'massive')) };
+    const withdrawn = new Set();
+    const rights = { ...agreed, allowed: (use) => agreed.allowed(use).filter((id) => !withdrawn.has(id)) };
     const t = await boot({ log: quiet, rights });
     const { alice, bob } = t;
     const P = t.ctx.portfolios;
@@ -49,7 +49,7 @@ const quiet = { log() {}, warn() {}, error() {} };
     });
 
     await check('its source withdrawn: the stock\'s worth and the portfolio\'s return are not known, and it leaves the board', async () => {
-        withdrawn = true;
+        withdrawn.add('massive');
         const s = await P.summary(await P.mustOwn(alice.subject, a));
         const [pos] = s.positions;
         assert.deepStrictEqual([pos.symbol, pos.quantity, pos.average_cost, pos.price, pos.value, pos.gain, pos.gain_pct, pos.source], ['AAPL', 25, 200, null, null, null, null, null], 'never the price it moved at');
@@ -69,7 +69,7 @@ const quiet = { log() {}, warn() {}, error() {} };
     });
 
     await check('its copy deleted (the source\'s terms let us keep none): the same', async () => {
-        withdrawn = false;
+        withdrawn.clear();
         await t.ctx.store.db.prepare('DELETE FROM trade_quotes WHERE instrument_id = ?').run(apple.id);
         assert.deepStrictEqual((await P.summary(await P.mustOwn(alice.subject, a))).unpriced, ['AAPL']);
         assert.deepStrictEqual(await board(), [['Coins', 5]]);
@@ -84,6 +84,34 @@ const quiet = { log() {}, warn() {}, error() {} };
         const s = await P.summary(await P.mustOwn(alice.subject, a));
         assert.deepStrictEqual([s.value, s.return_pct, s.unpriced], [10500, 5, []]);
         assert.deepStrictEqual(await board(), tie);
+    });
+
+    await check('taken all out, the rounding left behind is not a holding: worth known and ranked once the sources are withdrawn', async () => {
+        // 1000/3 + 1000/7 shares sum to 476.19047619047616 in SQL; taking "all" (a double) leaves 1e-14 there. A coin
+        // bought by the million at 0.003 and 0.013 leaves 2.3e-10 in the doubles summary() adds.
+        const cheap = await t.instrument({ symbol: 'PEPE-USD', name: 'Pepe', kind: 'crypto' });
+        const c = await start(alice, 'Stock rounding');
+        const d = await start(bob, 'Coin rounding');
+        for (const [inst, px, src, id] of [[apple, 3, 'massive', c], [apple, 7, 'massive', c], [cheap, 0.003, 'coingecko', d], [cheap, 0.013, 'coingecko', d]]) {
+            await price(inst, px, src);
+            await P.add(await t.ctx.store.db.prepare('SELECT * FROM trade_portfolios WHERE id = ?').get(id), inst, { amount: id === c ? 1000 : 5000 });
+        }
+        await form(alice, '/portfolios/take', { portfolio_id: c, symbol: 'AAPL', all: '1' });
+        await form(bob, '/portfolios/take', { portfolio_id: d, symbol: 'PEPE-USD', all: '1' });
+        await form(alice, '/portfolios/show', { portfolio_id: c, on: '1', as: 'alice' });
+        await form(bob, '/portfolios/show', { portfolio_id: d, on: '1', as: 'bob' });
+        t.clock.advance(24 * 3_600_000 + 1000);
+        withdrawn.add('massive');
+        withdrawn.add('coingecko');
+        const sc = await P.summary(await P.mustOwn(alice.subject, c));
+        const sd = await P.summary(await P.mustOwn(bob.subject, d));
+        assert.deepStrictEqual([sc.value, sc.return_pct, sc.unpriced, sc.positions], [11333.33, 13.33, [], []], 'the stock portfolio is all cash');
+        assert.deepStrictEqual([sd.value, sd.unpriced, sd.positions], [10000 + 5000 * (0.013 / 0.003 - 1), [], []].map((x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x)), 'the coin portfolio is all cash');
+        const rows = (await t.get('/api/v1/portfolios/leaderboard')).json().data;
+        const ranked = Object.fromEntries(rows.map((r) => [r.name, [r.value, r.positions]]));
+        assert.deepStrictEqual([ranked['Stock rounding'], ranked['Coin rounding']], [[sc.value, 0], [sd.value, 0]], 'both ranked, at the worth summary() gives');
+        const mcp = (await mcpBoard()).map((r) => r.name);
+        assert.ok(mcp.includes('Stock rounding') && mcp.includes('Coin rounding'));
     });
 
     await t.close();
