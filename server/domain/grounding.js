@@ -6,19 +6,24 @@
  * a digit added or lost ("128,310,000,000" for 12,831,000,000, UI note #1418) or the wrong scale ("12.8 million") does not.
  * Small counts are not checked: a bare whole number of 10 or less ("3 filings"). A small amount is: one with a dollar
  * sign, a fraction or a scale ("$0.20" for 2.02 lost a digit, "$4.16 trillion" for 416,161,000,000 has a zero added).
- * A whole number from 1900 to 2100 is a year only when nothing marks it as money: "$2000", "2000 USD", "USD 2000" and
- * "2000 dollars" are amounts and are checked ("Cash was $2000" for a source's $50 is left out, review of 12-24).
+ * A whole number from 1900 to 2100 is a year only when nothing marks it as money: "$2000", "2000 USD", "USD 2000",
+ * "2000 dollars" and the dotted "2000 U.S. dollars", "U.S.D. 2000" are amounts and are checked ("Cash was $2000" for a
+ * source's $50 is left out, reviews of 12-24 and 12-25).
  *
  *   amounts(text)               the amounts a text states, as numbers
  *   grounded(text, sourceText)  every amount of text is one sourceText states
+ *   sentences(text)             the text's sentences, each checked on its own; "2000 U.S. Dollars." is one sentence (split
+ *                               after "U.S.", each half passed: "2000 U.S." read as a year, "Dollars." with no amount)
  */
 const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
 const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
 const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, mn: 1e6, billion: 1e9, b: 1e9, bn: 1e9, trillion: 1e12, t: 1e12, tn: 1e12, trn: 1e12 };
 const WORDS = 'thousand|million|billion|trillion';
-// A currency named after or before the number: "2000 USD", "5 US dollars", "USD 2000".
-const CURRENCY_AFTER = /^\s*(?:USD|US\s?dollars?|dollars?)\b/i;
-const CURRENCY_BEFORE = /\bUSD\s*$/i;
+// A currency named after or before the number: "2000 USD", "5 US dollars", "2000 U.S. dollars", "2000 US$", "a 2000-dollar
+// fee", "USD 2000", "U.S.D. 2000", "US$  2000". The U.S. may be dotted or spaced; "2000 U.S. companies" is no currency.
+const US = 'U\\.?\\s?S\\.?\\s?';
+const CURRENCY_AFTER = new RegExp(`^[\\s-]*(?:(?:${US})?(?:dollars?\\b|\\$)|U\\.?S\\.?D\\b)`, 'i');
+const CURRENCY_BEFORE = new RegExp(`(?:\\bU\\.?S\\.?D\\.?|\\$)\\s*$`, 'i');
 // "$7.95M", "4.2 billion", "4.2 billions", "$4.2-billion", "1.2tn"; "10-K" is a form, not ten thousand.
 const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*((?:${WORDS})s?|mn|bn|tn|trn|[kmbt])|-((?:${WORDS})s?))?\\b`, 'gi');
 
@@ -38,6 +43,10 @@ function read(text) {
     return out;
 }
 
+// A sentence ends at . ! or ? before a capital, but not at the "U.S." of a currency or a name.
+const SENTENCE_END = /(?<=[.!?])(?<!\bU\.\s?S\.)\s+(?=[A-Z])/;
+const sentences = (text) => String(text || '').split(SENTENCE_END);
+
 function amounts(text) {
     return read(text).map((a) => a.value);
 }
@@ -47,4 +56,4 @@ function grounded(text, sourceText) {
     return read(text).every(({ value: v, count }) => count || have.some((s) => Math.abs(v - s) <= 0.005 || (v >= 1000 && Math.abs(v - s) / Math.max(s, 1) <= 0.01)));
 }
 
-module.exports = { MONTHS, DATES, amounts, grounded };
+module.exports = { MONTHS, DATES, amounts, grounded, sentences };

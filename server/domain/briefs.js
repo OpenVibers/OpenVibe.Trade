@@ -31,7 +31,7 @@ const crypto = require('crypto');
 const { ADVICE_RE } = require('./context');
 const { labelOf, SOURCE_KEY: FACTS_KEY } = require('./facts');
 const { newId, iso } = require('./helpers');
-const { grounded } = require('./grounding');
+const { grounded, sentences } = require('./grounding');
 const { ApiError } = require('../http/errors');
 
 const MAX_SOURCES = 50;
@@ -49,7 +49,7 @@ const FORMAT = 'brief-2';
 const GARBLED = /\d[\d,.]*\?(?!\s*$)|\d,\?|\?\s*\(\d{4}-\d{2}-\d{2}\)|\d,\d{4,}|(?<![\d.,])\d{4,},\d{3}(?!\d)|\d{1,3}(?:,\d{3})+,\d{1,2}(?![\d.])/;
 const withoutGarbled = (text) => String(text || '').split(/(?<=[.!])\s+/).filter((one) => !GARBLED.test(one)).join(' ');
 /** The summary's sentences whose amounts `sourceText` states; each one left out is passed to `dropped`. */
-const groundedSentences = (text, sourceText, dropped = () => {}) => String(text || '').split(/(?<=[.!?])\s+(?=[A-Z])/)
+const groundedSentences = (text, sourceText, dropped = () => {}) => sentences(text)
     .filter((one) => { if (grounded(one, sourceText)) return true; dropped(one); return false; }).join(' ').trim();
 const sourceText = (s) => (s ? `${s.title || ''}\n${s.content || s.snippet || ''}` : '');
 

@@ -11,20 +11,25 @@
  *                       last week (the newest activity first)
  *   make(subject)       one run; nothing is asked when the inputs are what the last dossier was written from
  *   tick({ perTick, perDay })  due() then make() each, at most perDay dossiers a day for the whole site
- *   latest(kind, key)   the newest: { summary, facts: [{ text, date, sources: [{ title, url }] }], gaps, model, created_at }
+ *   latest(kind, key)   the newest: { summary, facts: [{ text, date, sources: [{ title, url }] }], gaps, model, created_at },
+ *                       its amounts checked again when shown (12-25): a fact against its own sources while the inputs are
+ *                       the ones it was written from, else against every source Trade holds for the person now; a
+ *                       sentence of the summary against them all. What fails is not shown, so a dossier kept by an
+ *                       older guard ("$2000" read as a year, "U.S. dollars" unread) shows no amount Trade does not hold.
  */
 const crypto = require('crypto');
 const { ADVICE_RE } = require('./context');
 const { newId, iso } = require('./helpers');
-const { MONTHS, amounts, grounded } = require('./grounding');
+const { MONTHS, amounts, grounded, sentences } = require('./grounding');
 
 const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
 const EVERY_MS = 7 * DAY;
 // Dossiers written before this time are redone at once (12-05: rounded prices, then the guard).
 const REDO_BEFORE = Date.parse('2026-12-05T04:30:00Z');
-// Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05) redoes the dossiers once.
-const FORMAT = 'dossier-3';
+// Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05; amounts marked as money in the
+// year range and "U.S. dollars", 12-25) redoes the dossiers once.
+const FORMAT = 'dossier-4';
 const CODES = { P: 'bought on the market', S: 'sold on the market', A: 'was granted', M: 'exercised options for', F: 'gave up shares for tax on', G: 'gave as a gift', D: 'returned to the company', C: 'converted', X: 'exercised', J: 'other' };
 const KINDS = { P: 'purchase', S: 'sale', SP: 'partial sale', E: 'exchange' };
 const SIGNALS = { big_sale: 'a big sale', stake_sold: 'sold a large share of their stake', first_sale: 'a first sale in years', cluster_selling: 'insiders selling together', own_money_buy: 'a purchase with their own money' };
@@ -182,7 +187,7 @@ function createDossiers({ store, ai = null, log = console }) {
         }
         for (const f of facts) { delete f.nums; delete f.kinds; }
         // The summary keeps the sentences whose amounts some source states.
-        const summary = String(out.summary || '').trim().slice(0, 1500).split(/(?<=[.!?])\s+(?=[A-Z])/)
+        const summary = sentences(String(out.summary || '').trim().slice(0, 1500))
             .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything) && !changesToItself(s)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })
             .join(' ').trim();
         if (!summary && !facts.length) return { made: false, reason: 'empty' };
@@ -210,14 +215,23 @@ function createDossiers({ store, ai = null, log = console }) {
     }
 
     const parse = (v, d) => { if (v == null) return d; if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return d; } };
+    /** The newest dossier, its amounts checked again against what Trade holds now (a failed read throws: nothing is shown). */
     async function latest(kind, key) {
         const r = await q.latest.get(kind, String(key));
         if (!r) return null;
         const refs = parse(r.sources, []);
-        return {
-            summary: r.summary, gaps: parse(r.gaps, []), model: r.model, created_at: iso(r.created_at), ai_written: true, reviewed: false,
-            facts: parse(r.facts, []).map((f) => ({ text: f.text, date: f.date, sources: (f.sources || []).map((n) => refs[n]).filter(Boolean) })),
-        };
+        // No sources now (the person gone, too little left) grounds nothing: every amount is left out.
+        const prepared = await inputsFor({ kind, key: String(key) });
+        const given = prepared ? prepared.input.sources : [];
+        const said = (n) => (given[n] ? `${given[n].title}\n${given[n].content || ''}` : '');
+        const everything = given.map((s, n) => said(n)).join('\n');
+        const same = Boolean(prepared) && r.inputs_hash === prepared.hash;
+        const own = (f) => (same ? (Array.isArray(f.sources) ? f.sources : []).map(said).join('\n') : everything);
+        const summary = sentences(r.summary).filter((s) => grounded(s, everything)).join(' ').trim();
+        const facts = parse(r.facts, []).filter((f) => f && grounded(String(f.text || ''), own(f)))
+            .map((f) => ({ text: f.text, date: f.date, sources: (f.sources || []).map((n) => refs[n]).filter(Boolean) }));
+        if (!summary && !facts.length) return null;
+        return { summary, gaps: parse(r.gaps, []), model: r.model, created_at: iso(r.created_at), ai_written: true, reviewed: false, facts };
     }
 
     return { due, inputsFor, make, tick, latest, WORKFLOW };
