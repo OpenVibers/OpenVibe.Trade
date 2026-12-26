@@ -243,6 +243,46 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.ok(!(await t.get('/p/1111111-anthony-e-stark')).text.includes('-$'), 'nor on the page');
     });
 
+    await check('leading-dot and sentence-dot: "$.50 a share" for a source\'s $50.00, and "2000 US. Dollars", are left out, kept or shown', async () => {
+        const STARK = { kind: 'person', key: 'ppl_0001111111' };
+        const GOOD = 'Stark sold 60,000 shares at $50.00 a share for $3,000,000.';
+        // Review of 12-26: "$.50" read as 50, grounded by the filing's $50.00; and the summary was split after "US.", so
+        // "He was paid 2000 US." read as a year and "Dollars went to a trust." had no amount.
+        answer = (input) => ({
+            summary: `${input.person.name} is a chief executive. He was paid $.50 a share. He was paid 2000 US. Dollars went to a trust.`,
+            facts: [
+                { text: 'He sold 60,000 shares at $.50 a share.', date: '2026-12-02', citations: [1] },
+                { text: 'He sold 60,000 shares at $50.00 a share for $3,000,000.', date: '2026-12-02', citations: [1] },
+            ],
+            citations: [], gaps: [],
+        });
+        await t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
+        assert.deepStrictEqual(await D.make(STARK), { made: true });
+        const made = await t.ctx.store.db.prepare("SELECT summary, facts FROM trade_dossiers WHERE subject_kind = 'person'").get();
+        const stored = `${made.summary} ${typeof made.facts === 'string' ? made.facts : JSON.stringify(made.facts)}`;
+        assert.ok(!/\$\.50|2000 US\.|Dollars went/.test(stored), `never stored: ${stored}`);
+        const d = await D.latest('person', STARK.key);
+        assert.strictEqual(d.summary, 'Anthony E Stark is a chief executive.');
+        assert.deepStrictEqual(d.facts.map((f) => f.text), [GOOD]);
+        assert.ok(d.gaps.includes('Left out (a number its sources do not state): Stark sold 60,000 shares at $.50 a share.'), JSON.stringify(d.gaps));
+        assert.ok(d.gaps.includes('Left out of the summary (a number no source states): Stark was paid $.50 a share.'), JSON.stringify(d.gaps));
+        assert.ok(d.gaps.includes('Left out of the summary (a number no source states): Stark was paid 2000 US. Dollars went to a trust.'), JSON.stringify(d.gaps));
+
+        // One kept before this rule is shown without them.
+        const prepared = await D.inputsFor(STARK);
+        await t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();
+        t.clock.advance(1000);
+        await t.ctx.store.db.prepare(`INSERT INTO trade_dossiers (id, subject_kind, subject_key, summary, facts, sources, gaps, inputs_hash, run_id, model, created_at)
+            VALUES (?, 'person', ?, ?, ?, ?, '[]', ?, ?, 'old-model', ?)`).run('tds_dot_1', STARK.key, 'Anthony E Stark is a chief executive. Stark was paid $.50 a share. Stark was paid 2000 US. Dollars went to a trust.',
+            JSON.stringify([{ text: 'Stark sold 60,000 shares at $.50 a share.', date: '2026-12-02', sources: [1] }, { text: GOOD, date: '2026-12-02', sources: [1] }]),
+            JSON.stringify(prepared.refs), prepared.hash, 'run_tds_dot_1', t.clock.now());
+        const old = await D.latest('person', STARK.key);
+        assert.strictEqual(old.summary, 'Anthony E Stark is a chief executive.');
+        assert.deepStrictEqual(old.facts.map((f) => f.text), [GOOD]);
+        const page = (await t.get('/p/1111111-anthony-e-stark')).text;
+        assert.ok(!/\$\.50|2000 US\.|Dollars went/.test(page) && page.includes(GOOD), 'nor on the page');
+    });
+
     await check('advice is refused; the daily cap holds', async () => {
         answer = () => ({ summary: 'You should buy ACME now.', facts: [], citations: [], gaps: [] });
         t.ctx.store.db.prepare("DELETE FROM trade_dossiers WHERE subject_kind = 'person'").run();

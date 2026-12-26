@@ -36,11 +36,17 @@ const FACTS = {
     },
 };
 
+// A company whose diluted EPS is fifty cents (the leading-dot check): the same facts, EPS 0.5.
+const DOT_CIK = 1001006;
+const DOT_FACTS = JSON.parse(JSON.stringify(FACTS));
+DOT_FACTS.cik = DOT_CIK;
+DOT_FACTS.facts['us-gaap'].EarningsPerShareDiluted.units['USD/shares'][0].val = 0.5;
+
 const quiet = { log() {}, warn() {}, error() {} };
 
 (async () => {
     const secCalls = [];
-    const sec = { enabled: true, async companyFacts(cik) { secCalls.push(cik); return { doc: FACTS, retrievedAt: t.clock.now() }; } };
+    const sec = { enabled: true, async companyFacts(cik) { secCalls.push(cik); return { doc: Number(cik) === DOT_CIK ? DOT_FACTS : FACTS, retrievedAt: t.clock.now() }; } };
     const aiCalls = [];
     const aiRuns = new Map();
     let aiSeq = 0;
@@ -545,6 +551,91 @@ const quiet = { log() {}, warn() {}, error() {} };
             assert.ok(b.gaps.some((g) => /^Left out of the summary \(an amount no source states\): Diluted EPS for the quarter was -\$2\.02/.test(g)), JSON.stringify(b.gaps));
             const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
             assert.ok(!/-\$2\.02|\$-2\.02|minus \$2\.02/.test(`${row.summary} ${row.points}`), 'never stored either');
+        } finally { aiOutput = keepOutput; }
+    });
+
+    await check('leading-dot: "$.50" is fifty cents: only a source\'s 0.50 states it, never a $50', async () => {
+        const { grounded, amounts } = require('../server/domain/grounding');
+        // Review of 12-26: the reader wanted a digit before the dot, so "$.50" read as 50, grounded by a $50 and not by a $0.50.
+        assert.deepStrictEqual(amounts('EPS was $.50.'), [0.5]);
+        assert.strictEqual(grounded('EPS was $.50.', 'EPS was $50'), false, 'a $50 does not state fifty cents');
+        assert.strictEqual(grounded('EPS was $.50.', 'EPS was $0.50'), true, 'a $0.50 does');
+        assert.deepStrictEqual(amounts('EPS was -$.50, then $-.25, then .5 million.'), [-0.5, -0.25, 500000]);
+        assert.strictEqual(grounded('EPS was -$.50.', 'EPS was $0.50'), false, 'with its sign');
+        assert.deepStrictEqual(amounts('Item 3.2.1 of v.2, 1,250.5 shares.'), [3.2, 1, 2, 1250.5], 'a dot after a word or digit leads no decimal');
+
+        const y = await t.instrument({ symbol: 'DOTS', name: 'Leading Dot Inc.', cik: String(DOT_CIK) });
+        await t.ctx.facts.record(y);
+        await resetBriefs();
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const RIGHT = 'Diluted EPS for the quarter was $.50.';
+        const WRONG = 'Diluted EPS for the quarter was $.05.';
+        const keepOutput = aiOutput;
+
+        // A brief kept before this rule, shown again: the right "$.50" stays, the "$.05" no source states does not.
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_dot_before', 'old-model', 'report', ?)`)
+            .run('tbr_dot_before', y.id, `${RIGHT} ${WRONG}`, JSON.stringify([RIGHT, WRONG].map((text) => ({ text, cites: [] }))), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(y);
+        assert.strictEqual(shown.summary, RIGHT, 'an old brief shows the fifty cents Trade holds');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), [RIGHT]);
+        const page = (await t.get('/i/DOTS/brief')).text;
+        assert.ok(page.includes(RIGHT) && !page.includes('$.05'), 'and so does its page');
+
+        aiOutput = (input) => ({
+            summary: `${RIGHT} ${WRONG}`,
+            observations: [RIGHT, WRONG].map((text) => ({ text, citations: [eps(input)] })),
+            citations: [eps(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(y, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(y);
+            assert.strictEqual(b.summary, RIGHT, 'the stated "$.50" is kept, the "$.05" left out');
+            assert.deepStrictEqual(b.points.map((p) => p.text), [RIGHT], `only the stated EPS stays: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, 1, JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
+            assert.ok(`${row.summary} ${row.points}`.includes('$.50') && !`${row.summary} ${row.points}`.includes('$.05'), 'stored as kept');
+        } finally { aiOutput = keepOutput; }
+    });
+
+    await check('sentence-dot: "Cash was 2000 US. Dollars rose." is one sentence, its 2000 dollars checked', async () => {
+        const { grounded, sentences } = require('../server/domain/grounding');
+        // Review of 12-26: the summary was split after "US.", "Cash was 2000 US." read as a year and "Dollars rose." had no
+        // amount, so both were kept for a source's $50.
+        for (const one of ['Cash was 2000 US. Dollars rose.', 'Cash was 2000 USA. Dollars rose.', 'Cash was 2000 us. Dollars rose.', 'Cash was 2000 US. D was paid.']) {
+            assert.deepStrictEqual(sentences(`EPS was $2.02. ${one} The U.S. Treasury rose.`), ['EPS was $2.02.', one, 'The U.S. Treasury rose.'], one);
+            assert.strictEqual(sentences(one).every((s) => grounded(s, 'Cash was $50')), false, one);
+        }
+        assert.deepStrictEqual(sentences('In 2024 US. Companies rose.'), ['In 2024 US.', 'Companies rose.'], 'a "US." with no currency after it still ends a sentence');
+        assert.deepStrictEqual(sentences('Cash was 2000. Dollars rose.'), ['Cash was 2000.', 'Dollars rose.']);
+
+        const y = await t.instrument({ symbol: 'USDT', name: 'Sentence Dot Inc.', cik: '1001007' });
+        await t.ctx.facts.record(y);
+        await resetBriefs();
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const EPS = 'Diluted EPS for the quarter was $2.02.';
+        const WRONG = ['Cash was 2000 US. Dollars rose.', 'Cash was 2000 USA. Dollars rose.'];
+        const keepOutput = aiOutput;
+
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_usdot_before', 'old-model', 'report', ?)`)
+            .run('tbr_usdot_before', y.id, `${EPS} ${WRONG.join(' ')}`, JSON.stringify([{ text: EPS, cites: [] }]), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(y);
+        assert.strictEqual(shown.summary, EPS, 'an old brief shows no 2000 dollars Trade does not hold');
+        assert.strictEqual((await t.ctx.briefs.recent(50)).find((b) => b.symbol === 'USDT').summary, EPS, 'nor its card on the home');
+        const page = (await t.get('/i/USDT/brief')).text;
+        assert.ok(!/2000 USA?\.|Dollars rose/.test(page) && page.includes(EPS), 'nor its page');
+
+        aiOutput = (input) => ({ summary: `${EPS} ${WRONG.join(' ')}`, observations: [{ text: EPS, citations: [eps(input)] }], citations: [eps(input)], gaps: [] });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(y, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(y);
+            assert.strictEqual(b.summary, EPS, 'the sentences with 2000 dollars are left out when kept');
+            for (const one of WRONG) assert.ok(b.gaps.includes(`Left out of the summary (an amount no source states): ${one}`), JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
+            assert.ok(!/2000 USA?\.|Dollars rose/.test(row.summary), 'never stored either');
         } finally { aiOutput = keepOutput; }
     });
 

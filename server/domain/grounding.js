@@ -14,13 +14,15 @@
  * "$50" is left out, review of 12-25). A minus is a sign only where no word, digit or "$" stands right before it ("$40-$50",
  * "10-50", "SC-03" and accession numbers are no negatives) and nothing but a currency stands between it and the number
  * ("- 50" is a list dash). A signed number is never a year or a small count. An amount written without a sign is its size:
- * "a net loss of $50" is what a filed -50 states, so it matches a source's 50 or -50.
+ * "a net loss of $50" is what a filed -50 states, so it matches a source's 50 or -50. A decimal may lead with its dot:
+ * "$.50" is 0.5, so only a source's 0.50 grounds it, never a $50 (review of 12-26).
  *
  *   amounts(text)               the amounts a text states, as numbers (a negative one below zero)
  *   grounded(text, sourceText)  every amount of text is one sourceText states
  *   sentences(text)             the text's sentences, each checked on its own; "2000 U.S. Dollars.", "2000 U. S. dollars."
  *                               and "2000 u.s. Dollars." are each one sentence (split inside the "U.S.", each half
- *                               passed: "2000 U." read as a year, "S. dollars." with no amount)
+ *                               passed: "2000 U." read as a year, "S. dollars." with no amount); so are "2000 US. Dollars."
+ *                               and "2000 USA. Dollars." (no "2000 US." read as a year, review of 12-26)
  */
 const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
 const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
@@ -33,8 +35,10 @@ const WORDS = 'thousand|million|billion|trillion';
 const US = 'U\\.?\\s*S\\.?\\s*(?:A\\.?\\s*)?';
 const CURRENCY_AFTER = new RegExp(`^[\\s-]*(?:(?:${US})?(?:dollars?\\b|\\$(?!\\s*\\d))|U\\.?\\s*S\\.?\\s*D\\b)`, 'i');
 const CURRENCY_BEFORE = new RegExp(`(?:\\bU\\.?\\s*S\\.?\\s*D\\.?|\\$)\\s*$`, 'i');
-// "$7.95M", "4.2 billion", "4.2 billions", "$4.2-billion", "1.2tn"; "10-K" is a form, not ten thousand.
-const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*((?:${WORDS})s?|mn|bn|tn|trn|[kmbt])|-((?:${WORDS})s?))?\\b`, 'gi');
+// "$7.95M", "4.2 billion", "4.2 billions", "$4.2-billion", "1.2tn"; "10-K" is a form, not ten thousand. A decimal may lead
+// with its dot ("$.50" is 0.5, not 50: review of 12-26) where no word, digit, dot or comma stands right before it ("3.2.1"
+// is no ".1", "v.2" no amount).
+const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?|(?<![\\w.,])\\.\\d+)(?:\\s*((?:${WORDS})s?|mn|bn|tn|trn|[kmbt])|-((?:${WORDS})s?))?\\b`, 'gi');
 // The sign before an amount, read from the text right before it (its "$" included): a hyphen, minus sign (U+2212) or en
 // dash with no word, digit, "$" or another dash just before it, then at most a currency ("-50", "-$50", "-USD 50",
 // "-US$50"); a "$" then a minus ("$-50", "US$ -50"); or the words "minus"/"negative" ("minus $50", "negative USD 50").
@@ -62,8 +66,25 @@ function read(text) {
 // A sentence ends at . ! or ? before a capital, but never inside a "U.S." of a currency or a name, however it is spaced
 // or cased: not after "U.S."/"u.s."/"U. S.", nor between its "U." and "S." ("2000 U. S. dollars." split there left
 // "2000 U." read as a year and "S. dollars." with no amount, review of 12-25).
-const SENTENCE_END = /(?<=[.!?])(?<!\b[Uu]\.\s*[Ss]\.)(?<!\b[Uu]\.\s*[Ss]\.\s*[Aa]\.)(?!(?<=\b[Uu]\.)\s+[Ss]\.)\s+(?=[A-Z])/;
-const sentences = (text) => String(text || '').split(SENTENCE_END);
+// Nor inside the currency of a number however it is written: "2000 US. Dollars" and "2000 USA. Dollars" are one amount
+// (split after "US." left "2000 US." read as a year and "Dollars rose." with no amount, review of 12-26). A boundary is
+// passed over when the currency read after the last number before it (CURRENCY_AFTER, as read() reads it) runs past it.
+const SENTENCE_END = /(?<=[.!?])(?<!\b[Uu]\.\s*[Ss]\.)(?<!\b[Uu]\.\s*[Ss]\.\s*[Aa]\.)(?!(?<=\b[Uu]\.)\s+[Ss]\.)\s+(?=[A-Z])/g;
+function sentences(text) {
+    const t = String(text || '');
+    const out = [];
+    let from = 0;
+    for (const m of t.matchAll(SENTENCE_END)) {
+        const head = t.slice(from, m.index);
+        const last = head.search(/\d\D*$/);
+        const currency = last < 0 ? null : CURRENCY_AFTER.exec(head.slice(last + 1) + t.slice(m.index));
+        if (currency && last + 1 + currency[0].length > head.length) continue;
+        out.push(head);
+        from = m.index + m[0].length;
+    }
+    out.push(t.slice(from));
+    return out;
+}
 
 function amounts(text) {
     return read(text).map((a) => a.value);
