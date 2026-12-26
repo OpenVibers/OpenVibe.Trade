@@ -9,6 +9,11 @@
  *                    filing, at most 50; nothing else about the company, and nothing about any reader
  *   kept             the summary, and each point the model tied to a source (a point without a valid citation is
  *                    dropped and listed as a gap); citations become Trade's own { kind, id } refs
+ *   grounded         every amount in a point is one its own cited sources state, and every amount in a sentence of
+ *                    the summary is one some source states (./grounding.js, 12-23: an annual revenue shown with a
+ *                    zero added, UI note #1418); what fails is left out and listed as a gap. A brief already kept is
+ *                    checked again when shown, against every figure and filing Trade holds for the company, so one
+ *                    written before this rule shows no amount Trade does not hold either
  *   refused          text that reads as advice or a recommendation (context.js ADVICE_RE, ADR-025), a stub run, or
  *                    a run with no result: no brief at all, never a partial one
  *   once per input   the inputs' hash is stored; the same numbers and filings make no second brief
@@ -26,12 +31,16 @@ const crypto = require('crypto');
 const { ADVICE_RE } = require('./context');
 const { labelOf, SOURCE_KEY: FACTS_KEY } = require('./facts');
 const { newId, iso } = require('./helpers');
+const { grounded, sentences } = require('./grounding');
 const { ApiError } = require('../http/errors');
 
 const MAX_SOURCES = 50;
 const MAX_DOCS = 12;
 const PER_SERIES = 7;
 const FALLBACK_GRACE_MS = 30 * 60 * 1000;   // after the batch deadline, give OpenVibe.AI's reroute half an hour
+// Part of the inputs hash: a new way of reading the answer (the amounts guard, 12-23) lets a reader's ask rewrite a brief
+// kept before it, where the same inputs would otherwise answer "already current".
+const FORMAT = 'brief-2';
 
 // A figure the model garbled ("6,326,? (2024-12-31)", UI note #259, 12-08) is never printed as if it were a filed amount:
 // its sentence or point is left out, when a brief is kept and when one already kept is shown. So is one grouped wrongly,
@@ -39,6 +48,10 @@ const FALLBACK_GRACE_MS = 30 * 60 * 1000;   // after the batch deadline, give Op
 // or more digits, a first group of four or more before a whole group, or a short last group after whole ones.
 const GARBLED = /\d[\d,.]*\?(?!\s*$)|\d,\?|\?\s*\(\d{4}-\d{2}-\d{2}\)|\d,\d{4,}|(?<![\d.,])\d{4,},\d{3}(?!\d)|\d{1,3}(?:,\d{3})+,\d{1,2}(?![\d.])/;
 const withoutGarbled = (text) => String(text || '').split(/(?<=[.!])\s+/).filter((one) => !GARBLED.test(one)).join(' ');
+/** The summary's sentences whose amounts `sourceText` states; each one left out is passed to `dropped`. */
+const groundedSentences = (text, sourceText, dropped = () => {}) => sentences(text)
+    .filter((one) => { if (grounded(one, sourceText)) return true; dropped(one); return false; }).join(' ').trim();
+const sourceText = (s) => (s ? `${s.title || ''}\n${s.content || s.snippet || ''}` : '');
 
 function createBriefs({ store, config, ctx, ai, log = console }) {
     const { db } = store;
@@ -57,6 +70,10 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
                             VALUES (@id, @instrument_id, @summary, @points, @cites, @gaps, @as_of, @inputs_hash, @run_id, @model, @trigger, @created_at)`),
         series: db.prepare(`SELECT * FROM trade_market_observations WHERE instrument_id = ?
                             ORDER BY metric, observed_at DESC, recorded_at DESC`),
+        // What Trade holds for a company, for checking a kept brief's amounts when it is shown.
+        held: db.prepare(`SELECT o.period, o.value, o.unit FROM trade_market_observations o WHERE o.instrument_id = ?`),
+        heldDocs: db.prepare(`SELECT form_type, title, filer_name, accession FROM trade_source_documents WHERE instrument_id = ? AND removed_at IS NULL
+                              ORDER BY COALESCE(published_at, retrieved_at) DESC LIMIT 50`),
         docs: db.prepare(`SELECT * FROM trade_source_documents WHERE instrument_id = ? AND removed_at IS NULL
                           ORDER BY COALESCE(published_at, retrieved_at) DESC LIMIT ?`),
         // Companies whose numbers were read after their last brief (or that have none): a report brought new
@@ -125,7 +142,7 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
             });
             refs.push([{ kind: 'document', id: d.id, at: d.published_at || d.retrieved_at }]);
         }
-        const hash = crypto.createHash('sha256').update(JSON.stringify(sources.map((s) => [s.source_id, s.content || s.snippet]))).digest('hex');
+        const hash = crypto.createHash('sha256').update(JSON.stringify([FORMAT, sources.map((s) => [s.source_id, s.content || s.snippet])])).digest('hex');
         const input = {
             instrument: { symbol: instrument.symbol, name: String(instrument.name).slice(0, 200), ...(instrument.exchange ? { exchange: instrument.exchange } : {}) },
             stale_after_hours: 24 * 120,
@@ -144,7 +161,7 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
      * collected twice (a retried tick, a restart, another poller) is read once and never written twice.
      * Throws ApiError when the answer is a stub, empty, or advice. → { brief, created }
      */
-    async function keep(instrument, r, { refs, hash }, trigger) {
+    async function keep(instrument, r, { refs, hash, input }, trigger) {
         if (!r) throw new ApiError(502, 'brief.no_run', 'OpenVibe.AI returned no run for the brief');
         if (r.stub) throw new ApiError(503, 'brief.stub', 'OpenVibe.AI answered with a placeholder (no model is configured); no brief was made');
         if (r.runId) {
@@ -165,7 +182,11 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
             }
             return got;
         };
-        const summary = withoutGarbled(String(out.summary || '').trim().slice(0, 3000));
+        // The sources the model was given, in citation order (a job saved without them grounds nothing: every amount fails).
+        const given = input && Array.isArray(input.sources) ? input.sources : [];
+        const everything = given.map(sourceText).join('\n');
+        const summary = groundedSentences(withoutGarbled(String(out.summary || '').trim().slice(0, 3000)), everything,
+            (one) => gaps.push(`Left out of the summary (an amount no source states): ${one.slice(0, 200)}`));
         const points = [];
         for (const p of Array.isArray(out.observations) ? out.observations : []) {
             const text = String(p && p.text || '').trim().slice(0, 600);
@@ -173,6 +194,8 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
             const cites = citeRefs(p.citations);
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
             if (GARBLED.test(text)) { gaps.push('Left out: a figure in one point did not come through whole.'); continue; }
+            const own = [...new Set(p.citations.filter((n) => Number.isInteger(n) && n >= 0 && n < refs.length))].map((n) => sourceText(given[n])).join('\n');
+            if (!grounded(text, own)) { gaps.push(`Left out (an amount its sources do not state): ${text.slice(0, 200)}`); continue; }
             points.push({ text, observed_at: p.observed_at ? String(p.observed_at).slice(0, 40) : null, cites: cites.map(({ kind, id }) => ({ kind, id })) });
         }
         if (!summary && !points.length) throw new ApiError(502, 'brief.empty', 'OpenVibe.AI returned no text it could support from the sources');
@@ -215,10 +238,10 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
 
     /** A batch run refused at the door: answer it once in the background, with the same input. */
     async function startBackground(instrument, prepared, attempt) {
-        const { input, refs, hash } = prepared;
+        const { input, hash } = prepared;
         try {
             const r = await ai.run(input, { latency: 'background', idempotencyKey: `trade-brief:${instrument.id}:${hash}:bg:${attempt}` });
-            return await keep(instrument, r, { refs, hash }, 'report');
+            return await keep(instrument, r, prepared, 'report');
         } catch (err) {
             throw new ApiError(err.status || 502, err.code || 'ai.error', `No AI brief: ${err.message}`);
         }
@@ -247,7 +270,7 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
             log.warn(`[Trade] AI batch brief for ${instrument.symbol} refused (${err.code || err.status || 'error'}); falling back to background`);
             return await startBackground(instrument, prepared, attempt);
         }
-        if (started.done) return await keep(instrument, started, { refs, hash }, 'report');
+        if (started.done) return await keep(instrument, started, prepared, 'report');
         const now = store.now();
         const stored = await q.upsertJob.get(instrument.id, started.runId, JSON.stringify({ input, refs }), hash, attempt,
             now + Math.max(1, Math.min(72, Number(config.briefs.batchDeadlineHours) || 24)) * 3600_000, now, now);
@@ -352,10 +375,19 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
         return out;
     }
 
-    function view(row) {
+    /** Every figure and recent filing Trade holds for a company, as text: what a kept brief's amounts are checked against. */
+    async function heldText(instrumentId) {
+        const [obs, docs] = await Promise.all([q.held.all(instrumentId), q.heldDocs.all(instrumentId)]);
+        return obs.map((o) => `${o.period || ''}: ${o.value} ${o.unit || ''}`).concat(docs.map((d) => `${d.form_type || ''} ${d.title || d.filer_name || ''} ${d.accession || ''}`)).join('\n');
+    }
+
+    /** A kept brief for the reader; with `held` (heldText), its amounts Trade does not hold are left out as well. */
+    function view(row, held) {
         if (!row) return null;
+        const ok = (text) => held == null || grounded(text, held);
         return {
-            id: row.id, summary: withoutGarbled(row.summary), points: parse(row.points, []).filter((p) => !GARBLED.test(String(p && p.text || ''))), cites: parse(row.cites, []), gaps: parse(row.gaps, []),
+            id: row.id, summary: held == null ? withoutGarbled(row.summary) : groundedSentences(withoutGarbled(row.summary), held),
+            points: parse(row.points, []).filter((p) => !GARBLED.test(String(p && p.text || '')) && ok(String(p && p.text || ''))), cites: parse(row.cites, []), gaps: parse(row.gaps, []),
             as_of: iso(row.as_of), created_at: iso(row.created_at), model: row.model || null, trigger: row.trigger,
             authorship: { kind: 'ai', reviewed: false, workflow: ai.WORKFLOW, run_id: row.run_id || null },
             disclaimer: 'Written by OpenVibe.AI from the SEC numbers and filings on this page, not reviewed by a person. Informational only; not investment advice.',
@@ -368,8 +400,9 @@ function createBriefs({ store, config, ctx, ai, log = console }) {
         make,
         collect,
         inputsFor,
-        latest: async (instrument) => view(await q.latest.get(instrument.id)),
-        recent: async (limit = 8) => (await q.recent.all(limit)).map(view),
+        latest: async (instrument) => { const row = await q.latest.get(instrument.id); return row ? view(row, await heldText(instrument.id)) : null; },
+        // The home's cards show the summary: a brief whose every sentence was left out has no card.
+        recent: async (limit = 8) => (await Promise.all((await q.recent.all(limit)).map(async (row) => view(row, await heldText(row.instrument_id))))).filter((b) => b.summary),
         /** { briefs written, companies with one } */
         stats: async () => { const r = await q.stats.get(); return { total: Number(r.n), companies: Number(r.companies) }; },
         due: async (limit) => await q.due.all(limit),

@@ -11,19 +11,25 @@
  *                       last week (the newest activity first)
  *   make(subject)       one run; nothing is asked when the inputs are what the last dossier was written from
  *   tick({ perTick, perDay })  due() then make() each, at most perDay dossiers a day for the whole site
- *   latest(kind, key)   the newest: { summary, facts: [{ text, date, sources: [{ title, url }] }], gaps, model, created_at }
+ *   latest(kind, key)   the newest: { summary, facts: [{ text, date, sources: [{ title, url }] }], gaps, model, created_at },
+ *                       its amounts checked again when shown (12-25): a fact against its own sources while the inputs are
+ *                       the ones it was written from, else against every source Trade holds for the person now; a
+ *                       sentence of the summary against them all. What fails is not shown, so a dossier kept by an
+ *                       older guard ("$2000" read as a year, "U.S. dollars" unread) shows no amount Trade does not hold.
  */
 const crypto = require('crypto');
 const { ADVICE_RE } = require('./context');
 const { newId, iso } = require('./helpers');
+const { MONTHS, amounts, grounded, sentences } = require('./grounding');
 
 const WORKFLOW = 'trade.summarize_person';
 const DAY = 86_400_000;
 const EVERY_MS = 7 * DAY;
 // Dossiers written before this time are redone at once (12-05: rounded prices, then the guard).
 const REDO_BEFORE = Date.parse('2026-12-05T04:30:00Z');
-// Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05) redoes the dossiers once.
-const FORMAT = 'dossier-3';
+// Part of each dossier's inputs hash: a new way of reading the answer (the guard, 12-05; amounts marked as money in the
+// year range and "U.S. dollars", 12-25) redoes the dossiers once.
+const FORMAT = 'dossier-4';
 const CODES = { P: 'bought on the market', S: 'sold on the market', A: 'was granted', M: 'exercised options for', F: 'gave up shares for tax on', G: 'gave as a gift', D: 'returned to the company', C: 'converted', X: 'exercised', J: 'other' };
 const KINDS = { P: 'purchase', S: 'sale', SP: 'partial sale', E: 'exchange' };
 const SIGNALS = { big_sale: 'a big sale', stake_sold: 'sold a large share of their stake', first_sale: 'a first sale in years', cluster_selling: 'insiders selling together', own_money_buy: 'a purchase with their own money' };
@@ -36,27 +42,7 @@ const num = (v) => (v == null ? '' : Number(v).toLocaleString('en-US', { maximum
 // ── The guard (12-05, from reading the first live dossiers): whatever model writes the text, Trade keeps only what its
 // sources carry. A number in a fact must be in that fact's own sources (a sentence of the summary: in any source);
 // the date shown beside a fact is not repeated at its start; a pronoun guessed from a name becomes the surname; a
-// fact that repeats an earlier one is left out.
-const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec';
-const DATES = new RegExp(`\\b\\d{4}-\\d{2}-\\d{2}\\b|\\b(?:${MONTHS})\\.? \\d{1,2}(?:st|nd|rd|th)?(?:,? \\d{4})?\\b|\\b\\d{1,2} (?:${MONTHS}),? \\d{4}\\b|\\b(?:${MONTHS}),? \\d{4}\\b|\\b\\d{1,2}\\/\\d{1,2}\\/\\d{2,4}\\b`, 'g');
-const SCALE = { thousand: 1e3, k: 1e3, million: 1e6, m: 1e6, mn: 1e6, billion: 1e9, b: 1e9, bn: 1e9 };
-/** The amounts a text states, as numbers: "$7.95M" is 7950000, "1,250" is 1250; dates and years are not amounts. */
-function amounts(text) {
-    const out = [];
-    const t = String(text || '').replace(DATES, ' ');
-    for (const m of t.matchAll(/\$?\s?(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|mn|bn|[kmb])?\b/gi)) {
-        const v = Number(m[1].replace(/,/g, ''));
-        if (!Number.isFinite(v)) continue;
-        if (!m[2] && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[1])) continue;   // a year
-        out.push(m[2] ? v * SCALE[m[2].toLowerCase()] : v);
-    }
-    return out;
-}
-/** Every amount of `text` is one the sources state (to a cent, or within 1% for a rounded large one). */
-function grounded(text, sourceText) {
-    const have = amounts(sourceText);
-    return amounts(text).every((v) => v <= 10 || have.some((s) => Math.abs(v - s) <= 0.005 || (v >= 1000 && Math.abs(v - s) / Math.max(s, 1) <= 0.01)));
-}
+// fact that repeats an earlier one is left out. Amounts are read and matched by ./grounding.js (shared with AI briefs).
 const PRONOUNS = [[/\bhimself\b|\bherself\b/g, (n) => n], [/\bhis\b|\bhers\b/g, (n) => `${n}'s`], [/\bHis\b|\bHers\b/g, (n) => `${n}'s`],
     [/\b[Hh]e\b|\b[Ss]he\b|\bhim\b/g, (n) => n], [/\b[Hh]er\b/g, (n) => `${n}'s`]];
 /** A pronoun guessed from the name, as the surname (the page never guesses who someone is). */
@@ -190,7 +176,8 @@ function createDossiers({ store, ai = null, log = console }) {
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
             if (!grounded(text, cites.map(said).join('\n'))) { gaps.push(`Left out (a number its sources do not state): ${text.slice(0, 200)}`); continue; }
             if (changesToItself(text)) { gaps.push(`Left out (a change to the same number): ${text.slice(0, 200)}`); continue; }
-            const nums = new Set(amounts(text).filter((v) => v > 10));
+            // Sizes: a negative amount (grounding.js reads its sign) is compared with earlier facts by its size, as before.
+            const nums = new Set(amounts(text).map(Math.abs).filter((v) => v > 10));
             const date = f.date ? String(f.date).slice(0, 40) : null;
             const kinds = cites.map((n) => prepared.input.sources[n].source_type);
             if (facts.some((g) => repeats({ date, nums, cites, kinds }, g))) {
@@ -201,7 +188,7 @@ function createDossiers({ store, ai = null, log = console }) {
         }
         for (const f of facts) { delete f.nums; delete f.kinds; }
         // The summary keeps the sentences whose amounts some source states.
-        const summary = String(out.summary || '').trim().slice(0, 1500).split(/(?<=[.!?])\s+(?=[A-Z])/)
+        const summary = sentences(String(out.summary || '').trim().slice(0, 1500))
             .map((s) => byName(s, surname)).filter((s) => { if (grounded(s, everything) && !changesToItself(s)) return true; gaps.push(`Left out of the summary (a number no source states): ${s.slice(0, 200)}`); return false; })
             .join(' ').trim();
         if (!summary && !facts.length) return { made: false, reason: 'empty' };
@@ -229,14 +216,23 @@ function createDossiers({ store, ai = null, log = console }) {
     }
 
     const parse = (v, d) => { if (v == null) return d; if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return d; } };
+    /** The newest dossier, its amounts checked again against what Trade holds now (a failed read throws: nothing is shown). */
     async function latest(kind, key) {
         const r = await q.latest.get(kind, String(key));
         if (!r) return null;
         const refs = parse(r.sources, []);
-        return {
-            summary: r.summary, gaps: parse(r.gaps, []), model: r.model, created_at: iso(r.created_at), ai_written: true, reviewed: false,
-            facts: parse(r.facts, []).map((f) => ({ text: f.text, date: f.date, sources: (f.sources || []).map((n) => refs[n]).filter(Boolean) })),
-        };
+        // No sources now (the person gone, too little left) grounds nothing: every amount is left out.
+        const prepared = await inputsFor({ kind, key: String(key) });
+        const given = prepared ? prepared.input.sources : [];
+        const said = (n) => (given[n] ? `${given[n].title}\n${given[n].content || ''}` : '');
+        const everything = given.map((s, n) => said(n)).join('\n');
+        const same = Boolean(prepared) && r.inputs_hash === prepared.hash;
+        const own = (f) => (same ? (Array.isArray(f.sources) ? f.sources : []).map(said).join('\n') : everything);
+        const summary = sentences(r.summary).filter((s) => grounded(s, everything)).join(' ').trim();
+        const facts = parse(r.facts, []).filter((f) => f && grounded(String(f.text || ''), own(f)))
+            .map((f) => ({ text: f.text, date: f.date, sources: (f.sources || []).map((n) => refs[n]).filter(Boolean) }));
+        if (!summary && !facts.length) return null;
+        return { summary, gaps: parse(r.gaps, []), model: r.model, created_at: iso(r.created_at), ai_written: true, reviewed: false, facts };
     }
 
     return { due, inputsFor, make, tick, latest, WORKFLOW };
