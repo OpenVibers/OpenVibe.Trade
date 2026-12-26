@@ -441,6 +441,7 @@ function briefPage(instrument, d) {
     const page = `/i/${encodeURIComponent(instrument.symbol)}`;
     return html`${raw(breadcrumbsHtml([{ name: 'Instruments', url: '/' }, { name: instrument.symbol, url: page }, { name: 'AI brief' }]))}
 <h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
+${viewRef(instrument) ? html`<p class="meta"><span data-ov-view-count="${viewRef(instrument)}"></span></p>` : ''}
 ${briefSection(instrument, d, { hasDocuments: d.hasDocuments, page })}
 <p><a href="${page}">Every figure and filing for ${instrument.symbol}</a></p>`;
 }

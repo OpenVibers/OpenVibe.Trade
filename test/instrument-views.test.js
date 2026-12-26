@@ -5,12 +5,15 @@
  *   - every instrument row (the home's "Companies with something new" and /instruments, whatever its Latest cell
  *     shows) is a card: data-ov-view="trade:instrument:<id>" and a <span data-ov-view-count> after its time (on a
  *     phone the one under its symbol);
- *   - the instrument's page says it is opened on <main> (data-ov-view-open) and has its count in the meta line;
+ *   - the instrument's page and its AI brief's page say they are opened on <main> (data-ov-view-open), under the
+ *     instrument's ref, and have its count under the heading; the pinned Shared reads that attribute;
  *   - one ref per instrument, the one Search indexes it by (trade:instrument:<id>);
  *   - an archived instrument (on no list) and a private watchlist page carry neither.
  *   node test/run.js instrument-views
  */
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { boot, check, done } = require('./helpers/boot');
 
 const strip = (html) => html.replace(/<script[\s\S]*?<\/script>/g, '');
@@ -89,6 +92,48 @@ const rows = (html) => [...strip(html).matchAll(/<table[^>]*class="data it-table
             assert.ok(r.text.includes('ACME'), `${p} lists ACME`);
             assert.ok(!/data-ov-view/.test(strip(r.text)), `${p}: nothing counted`);
         }
+    });
+
+    // A brief as briefs.latest gives it (the AI run that writes one is ai-briefs.test.js's): one for ACME and one for OLD.
+    const briefFor = new Map([acme.id, old.id].map((id) => [id, { summary: 'Revenue grew.', points: [], gaps: [], disclaimer: 'Information only.', created_at: t.iso(t.T0), as_of: null, model: null }]));
+    const latest = t.ctx.briefs.latest;
+    t.ctx.briefs.latest = async (i) => briefFor.get(i.id) || latest(i);
+
+    await check('/i/ACME/brief: the brief page opens under the company\'s own ref and has its count', async () => {
+        const r = await t.get('/i/ACME/brief');
+        assert.strictEqual(r.status, 200, r.text);
+        const html = strip(r.text);
+        assert.match(html, /Revenue grew\./, 'the brief page itself');
+        assert.match(html, new RegExp(`<main id="main" data-ov-view-open="${ref(acme)}" class="page">`));
+        assert.strictEqual((html.match(/data-ov-view-open=/g) || []).length, 1, 'one open per page');
+        assert.match(html, new RegExp(`</h1>\\s*<p class="meta"><span data-ov-view-count="${ref(acme)}"></span></p>`));
+        assert.ok(!/data-ov-view="/.test(html), 'the page itself is no impression card');
+        // The part the company's page puts in its place is no page: it opens nothing and counts nothing of its own.
+        const part = await t.get('/i/ACME/brief?part=1');
+        assert.strictEqual(part.status, 200, part.text);
+        assert.ok(!/data-ov-view/.test(part.text), 'the section alone carries no ref');
+    });
+
+    await check('/i/OLD/brief: an archived company\'s brief page is counted for nobody', async () => {
+        const r = await t.get('/i/OLD/brief');
+        assert.strictEqual(r.status, 200, r.text);
+        assert.ok(!/data-ov-view/.test(strip(r.text)), 'no ref, no open, no count place');
+    });
+
+    // Review of #607: data-ov-view-open is only an attribute unless the Shared that Trade pins and serves reads it. The
+    // navbar must load ov-views.js for a page that has only it, and ov-views.js must open what it names; in 4.531.0
+    // neither does, and a company page's opens would be lost.
+    await check('the pinned Shared reads data-ov-view-open: the navbar loads ov-views.js for it and ov-views.js opens it', async () => {
+        // The package's own files (/shared serves them minified): the ones /shared/navbar.js and /shared/ov-views.js are made from.
+        const dir = path.dirname(require.resolve('openvibe-shared/serve'));
+        const navbar = fs.readFileSync(path.join(dir, 'navbar.js'), 'utf8');
+        const loader = /\{\s*id:\s*'ov-views-loader'[^\n]*\bsel:\s*'([^']*)'/.exec(navbar);
+        assert.ok(loader, 'the navbar has its ov-views.js loader');
+        assert.ok(loader[1].split(',').includes('[data-ov-view-open]'), `openvibe-shared ${require('../package.json').dependencies['openvibe-shared'].replace(/^.*\/archive\/|\.tar\.gz$/g, '')}: the navbar loads ov-views.js for [data-ov-view-open] (it loads it for ${loader[1]})`);
+        const viewsJs = fs.readFileSync(path.join(dir, 'ov-views.js'), 'utf8');
+        assert.ok(viewsJs.includes('[data-ov-view-open]'), 'ov-views.js finds the elements that say a page is opened');
+        assert.ok(/attributeFilter:[^\]]*'data-ov-view-open'/.test(viewsJs), 'and follows them when the page changes without a load (Boost)');
+        assert.strictEqual((await t.get('/shared/ov-views.js')).status, 200, 'and Trade serves it');
     });
 
     done();
