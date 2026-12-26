@@ -55,7 +55,7 @@ const NAV_LINKS = [
 ];
 
 /**
- * o: title, description, decision (required), canonical, type, jsonLd [], feeds [{ type, href, title }],
+ * o: title, description, decision (required), viewOpen (the one item the page shows), canonical, type, jsonLd [], feeds [{ type, href, title }],
  *    body (HTML), viewer, config, path, bodyClass, summary (one-line AI summary; with facts, updated
  *    and url it becomes the ai-summary meta and WebPage JSON-LD via openvibe-publishing/layout)
  */
@@ -93,7 +93,7 @@ function renderPage(o) {
     const account = signedIn
         ? `${viewer.editor ? '<a href="/editor">Editor</a> · ' : ''}<a href="/watchlists">Your watchlists</a> · <a href="/portfolios">Your paper portfolios</a> · <a href="/auth/logout?next=${loginNext}">Sign out</a>`
         : `<a href="/auth/login?next=${loginNext}">Sign in with OpenVibe</a>`;
-    return layout.renderDocument({
+    const page = layout.renderDocument({
         site: 'trade',
         siteName: SITE_NAME,
         lang: o.lang,
@@ -138,6 +138,10 @@ function renderPage(o) {
         ].filter(Boolean).join('\n'),
         bodyClass: o.bodyClass,
     });
+    // o.viewOpen ("trade:instrument:<id>"): the page shows that one public item, said on <main> where Shared's ov-views.js
+    // (4.532.0) opens it once, also after a Boost move, and stops it when the page is left. The renderer has no option for
+    // an attribute of its <main>, so it is written into the one tag it made.
+    return o.viewOpen ? page.replace(/<main id="main"(?=[\s>])/, `<main id="main" data-ov-view-open="${esc(o.viewOpen)}"`) : page;
 }
 
 module.exports = { renderPage, asset, assetVersion, setRelease, SITE_NAME, NETWORK_URL, DISCLAIMER, SITE_SUMMARY };

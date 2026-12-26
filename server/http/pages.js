@@ -251,6 +251,7 @@ function createPages(ctx) {
             styles: ['kit.css', 'kit-data.css'],
             inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES],
             personal: Boolean(signedIn) || Boolean(price && price.failed),
+            viewOpen: views.viewRef(instrument),
             body: views.instrumentPage({
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
@@ -282,6 +283,8 @@ function createPages(ctx) {
         return common.page(req, res, {
             title: `${instrument.symbol}: AI brief`, canonical, decision,
             description: `A short brief on ${instrument.name} (${instrument.symbol}) written by OpenVibe.AI from its filings and figures, each point linked to the row it rests on. Not reviewed by a person.`,
+            // The brief is read as the company's: its page is opened, and counted, under the company's one ref.
+            viewOpen: views.viewRef(instrument),
             body: views.briefPage(instrument, d),
         });
     });
