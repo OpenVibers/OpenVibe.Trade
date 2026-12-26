@@ -15,7 +15,9 @@
  * "10-50", "SC-03" and accession numbers are no negatives) and nothing but a currency stands between it and the number
  * ("- 50" is a list dash). A signed number is never a year or a small count. An amount written without a sign is its size:
  * "a net loss of $50" is what a filed -50 states, so it matches a source's 50 or -50. A decimal may lead with its dot:
- * "$.50" is 0.5, so only a source's 0.50 grounds it, never a $50 (review of 12-26).
+ * "$.50" is 0.5, so only a source's 0.50 grounds it, never a $50 (review of 12-26). An explicit plus is a sign too:
+ * "+$50", "$+50", "+US$50", "USD +50" and "positive $50" state a positive 50, so a source's -50 does not ground them
+ * (only a source's 50 or +50 does; review of 12-26), read like a minus (where it is a sign, never a year or a count).
  *
  *   amounts(text)               the amounts a text states, as numbers (a negative one below zero)
  *   grounded(text, sourceText)  every amount of text is one sourceText states
@@ -44,6 +46,9 @@ const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?|(?<![\\w.,])\\.\\d+
 // "-US$50"); a "$" then a minus ("$-50", "US$ -50"); or the words "minus"/"negative" ("minus $50", "negative USD 50").
 const MINUS = '[-\\u2212\\u2013]';
 const NEGATIVE = new RegExp(`(?:(?:^|[^\\w.,$\\u2212\\u2013-])${MINUS}(?:${US}D?\\.?\\s*)?|\\$\\s?${MINUS}|\\b(?:minus|negative)\\s+(?:${US}D?\\.?\\s*)?)$`, 'i');
+// An explicit plus, read the same way: "+50", "+$50", "+US$50", "$+50", "USD +50", "positive $50" (review of 12-26: "+$50"
+// was read as an unsigned 50 and grounded by a source's -50). "10+50", "C+" and "++50" are no sign.
+const POSITIVE = new RegExp(`(?:(?:^|[^\\w.,$+\\u2212\\u2013-])\\+(?:${US}D?\\.?\\s*)?|\\$\\s?\\+|\\bpositive\\s+(?:${US}D?\\.?\\s*)?)$`, 'i');
 
 /** The amounts of a text, each with whether it is a small count (a bare whole number of 10 or less, never checked). */
 function read(text) {
@@ -55,10 +60,13 @@ function read(text) {
         const scale = m[3] || m[4];
         const money = Boolean(m[1]) || CURRENCY_AFTER.test(t.slice(m.index + m[0].length)) || CURRENCY_BEFORE.test(t.slice(0, m.index));
         // From where the amount itself starts (its "$", else its first digit): a match may begin at the space before it.
-        const negative = NEGATIVE.test(t.slice(0, m.index + m[0].indexOf(m[1] ? '$' : m[2])));
-        if (!scale && !money && !negative && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
+        const before = t.slice(0, m.index + m[0].indexOf(m[1] ? '$' : m[2]));
+        const negative = NEGATIVE.test(before);
+        const positive = !negative && POSITIVE.test(before);
+        const signed = negative || positive;
+        if (!scale && !money && !signed && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
         const size = scale ? v * SCALE[scale.toLowerCase().replace(/(?<=[a-z]{4})s$/, '')] : v;
-        out.push({ value: negative && size !== 0 ? -size : size, count: !scale && !money && !negative && Number.isInteger(v) && v <= 10 });
+        out.push({ value: negative && size !== 0 ? -size : size, positive, count: !scale && !money && !signed && Number.isInteger(v) && v <= 10 });
     }
     return out;
 }
@@ -90,9 +98,11 @@ function amounts(text) {
     return read(text).map((a) => a.value);
 }
 
-/** One amount of a text against one a source states: a negative one only by a negative one; sizes as described above. */
-function matches(v, s) {
+/** One amount of a text against one a source states: a negative one only by a negative one, an explicitly positive one
+ *  never by a negative one; sizes as described above. */
+function matches(v, positive, s) {
     if (v < 0 && s >= 0) return false;
+    if (positive && s < 0) return false;
     const a = Math.abs(v);
     const b = Math.abs(s);
     return Math.abs(a - b) <= 0.005 || (a >= 1000 && Math.abs(a - b) / Math.max(b, 1) <= 0.01);
@@ -100,7 +110,7 @@ function matches(v, s) {
 
 function grounded(text, sourceText) {
     const have = amounts(sourceText);
-    return read(text).every(({ value: v, count }) => count || have.some((s) => matches(v, s)));
+    return read(text).every(({ value: v, positive, count }) => count || have.some((s) => matches(v, positive, s)));
 }
 
 module.exports = { MONTHS, DATES, amounts, grounded, sentences };

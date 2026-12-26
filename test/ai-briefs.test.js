@@ -41,12 +41,17 @@ const DOT_CIK = 1001006;
 const DOT_FACTS = JSON.parse(JSON.stringify(FACTS));
 DOT_FACTS.cik = DOT_CIK;
 DOT_FACTS.facts['us-gaap'].EarningsPerShareDiluted.units['USD/shares'][0].val = 0.5;
+// A company with a loss (the explicit-positive-sign check): the same facts, diluted EPS -2.02.
+const LOSS_CIK = 1001008;
+const LOSS_FACTS = JSON.parse(JSON.stringify(FACTS));
+LOSS_FACTS.cik = LOSS_CIK;
+LOSS_FACTS.facts['us-gaap'].EarningsPerShareDiluted.units['USD/shares'][0].val = -2.02;
 
 const quiet = { log() {}, warn() {}, error() {} };
 
 (async () => {
     const secCalls = [];
-    const sec = { enabled: true, async companyFacts(cik) { secCalls.push(cik); return { doc: Number(cik) === DOT_CIK ? DOT_FACTS : FACTS, retrievedAt: t.clock.now() }; } };
+    const sec = { enabled: true, async companyFacts(cik) { secCalls.push(cik); return { doc: Number(cik) === DOT_CIK ? DOT_FACTS : Number(cik) === LOSS_CIK ? LOSS_FACTS : FACTS, retrievedAt: t.clock.now() }; } };
     const aiCalls = [];
     const aiRuns = new Map();
     let aiSeq = 0;
@@ -636,6 +641,55 @@ const quiet = { log() {}, warn() {}, error() {} };
             for (const one of WRONG) assert.ok(b.gaps.includes(`Left out of the summary (an amount no source states): ${one}`), JSON.stringify(b.gaps));
             const row = await db.prepare('SELECT summary FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
             assert.ok(!/2000 USA?\.|Dollars rose/.test(row.summary), 'never stored either');
+        } finally { aiOutput = keepOutput; }
+    });
+
+    await check('explicit-positive-sign: "Cash was +$50" for a source\'s "-$50" is left out', async () => {
+        const { grounded, amounts } = require('../server/domain/grounding');
+        // Review of 12-26: a "+" was read as no sign, so +$50 was the size 50 and "grounded" by a source's -$50.
+        assert.strictEqual(grounded('Cash was +$50', 'Cash was -$50'), false, 'an explicitly positive amount is not stated by a negative one');
+        for (const text of ['Cash was $+50.', 'Cash was +US$50.', 'Cash was USD +50.', 'Cash was +50 USD.', 'Cash was positive $50.', 'Cash was +$50.00.', 'Cash was +$7.95M.', 'Cash was +5.']) {
+            assert.strictEqual(grounded(text, 'Cash was -$50, -$7,950,000 and -5'), false, text);
+            assert.strictEqual(grounded(text, 'Cash was $50, $7,950,000 and 5'), true, `a positive source states it: ${text}`);
+        }
+        assert.strictEqual(grounded('Cash was +$50.', 'Cash was +$50'), true);
+        assert.strictEqual(grounded('A net loss of $50.', 'Cash was -$50'), true, 'an amount written without a sign is still its size');
+        assert.strictEqual(grounded('Cash was +2000.', 'Cash was 2025'), false, 'a signed number is no year');
+        assert.deepStrictEqual(amounts('Rows 10+50, grade C+ 50, ++50.'), [10, 50, 50, 50], 'a plus after a digit, letter or plus is no sign');
+
+        const y = await t.instrument({ symbol: 'PLUS', name: 'Plus Sign Inc.', cik: String(LOSS_CIK) });
+        await t.ctx.facts.record(y);
+        await resetBriefs();
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const RIGHT = ['Diluted EPS for the quarter was -$2.02.', 'Diluted EPS for the quarter was a loss of $2.02.'];
+        const WRONG = ['Diluted EPS for the quarter was +$2.02.', 'Diluted EPS for the quarter was $+2.02.', 'Diluted EPS for the quarter was positive $2.02.'];
+        const keepOutput = aiOutput;
+
+        // A brief kept before this rule, shown again: the "+$2.02" no source states is left out, the loss stays.
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_plus_before', 'old-model', 'report', ?)`)
+            .run('tbr_plus_before', y.id, [...RIGHT, ...WRONG].join(' '), JSON.stringify([...WRONG, ...RIGHT].map((text) => ({ text, cites: [] }))), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(y);
+        assert.strictEqual(shown.summary, RIGHT.join(' '), 'an old brief shows no +$2.02 Trade does not hold');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), RIGHT);
+        const page = (await t.get('/i/PLUS/brief')).text;
+        assert.ok(!/\+\$2\.02|\$\+2\.02|positive \$2\.02/.test(page) && page.includes(RIGHT[1]), 'nor its page');
+
+        aiOutput = (input) => ({
+            summary: [...RIGHT, ...WRONG].join(' '),
+            observations: [...WRONG, ...RIGHT].map((text) => ({ text, citations: [eps(input)] })),
+            citations: [eps(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(y, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(y);
+            assert.strictEqual(b.summary, RIGHT.join(' '), 'the sentences with a positive EPS are left out when kept');
+            assert.deepStrictEqual(b.points.map((p) => p.text), RIGHT, `only the stated loss stays: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, WRONG.length, JSON.stringify(b.gaps));
+            for (const one of WRONG) assert.ok(b.gaps.includes(`Left out of the summary (an amount no source states): ${one}`), JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
+            assert.ok(!/\+\$2\.02|\$\+2\.02|positive \$2\.02/.test(`${row.summary} ${row.points}`), 'never stored either');
         } finally { aiOutput = keepOutput; }
     });
 
