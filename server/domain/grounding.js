@@ -9,9 +9,14 @@
  * A whole number from 1900 to 2100 is a year only when nothing marks it as money: "$2000", "2000 USD", "USD 2000",
  * "2000 dollars" and the dotted "2000 U.S. dollars", "2000 U.S.A. dollars", "U.S.D. 2000" are amounts and are checked
  * ("Cash was $2000" for a source's $50 is left out, reviews of 12-24 and 12-25); the "$" of a later number is not
- * ("In 2024 $50 was paid" states 50 only).
+ * ("In 2024 $50 was paid" states 50 only). A sign is part of the amount: "-$50", "$-50", "−50", "USD -50", "-US$50",
+ * "minus $50" and "negative $50" are -50, and only a source that states -50 grounds them ("Cash was -$50" for a source's
+ * "$50" is left out, review of 12-25). A minus is a sign only where no word, digit or "$" stands right before it ("$40-$50",
+ * "10-50", "SC-03" and accession numbers are no negatives) and nothing but a currency stands between it and the number
+ * ("- 50" is a list dash). A signed number is never a year or a small count. An amount written without a sign is its size:
+ * "a net loss of $50" is what a filed -50 states, so it matches a source's 50 or -50.
  *
- *   amounts(text)               the amounts a text states, as numbers
+ *   amounts(text)               the amounts a text states, as numbers (a negative one below zero)
  *   grounded(text, sourceText)  every amount of text is one sourceText states
  *   sentences(text)             the text's sentences, each checked on its own; "2000 U.S. Dollars.", "2000 U. S. dollars."
  *                               and "2000 u.s. Dollars." are each one sentence (split inside the "U.S.", each half
@@ -30,6 +35,11 @@ const CURRENCY_AFTER = new RegExp(`^[\\s-]*(?:(?:${US})?(?:dollars?\\b|\\$(?!\\s
 const CURRENCY_BEFORE = new RegExp(`(?:\\bU\\.?\\s*S\\.?\\s*D\\.?|\\$)\\s*$`, 'i');
 // "$7.95M", "4.2 billion", "4.2 billions", "$4.2-billion", "1.2tn"; "10-K" is a form, not ten thousand.
 const AMOUNT = new RegExp(`(\\$)?\\s?(\\d[\\d,]*(?:\\.\\d+)?)(?:\\s*((?:${WORDS})s?|mn|bn|tn|trn|[kmbt])|-((?:${WORDS})s?))?\\b`, 'gi');
+// The sign before an amount, read from the text right before it (its "$" included): a hyphen, minus sign (U+2212) or en
+// dash with no word, digit, "$" or another dash just before it, then at most a currency ("-50", "-$50", "-USD 50",
+// "-US$50"); a "$" then a minus ("$-50", "US$ -50"); or the words "minus"/"negative" ("minus $50", "negative USD 50").
+const MINUS = '[-\\u2212\\u2013]';
+const NEGATIVE = new RegExp(`(?:(?:^|[^\\w.,$\\u2212\\u2013-])${MINUS}(?:${US}D?\\.?\\s*)?|\\$\\s?${MINUS}|\\b(?:minus|negative)\\s+(?:${US}D?\\.?\\s*)?)$`, 'i');
 
 /** The amounts of a text, each with whether it is a small count (a bare whole number of 10 or less, never checked). */
 function read(text) {
@@ -40,9 +50,11 @@ function read(text) {
         if (!Number.isFinite(v)) continue;
         const scale = m[3] || m[4];
         const money = Boolean(m[1]) || CURRENCY_AFTER.test(t.slice(m.index + m[0].length)) || CURRENCY_BEFORE.test(t.slice(0, m.index));
-        if (!scale && !money && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
-        const value = scale ? v * SCALE[scale.toLowerCase().replace(/(?<=[a-z]{4})s$/, '')] : v;
-        out.push({ value, count: !scale && !money && Number.isInteger(v) && v <= 10 });
+        // From where the amount itself starts (its "$", else its first digit): a match may begin at the space before it.
+        const negative = NEGATIVE.test(t.slice(0, m.index + m[0].indexOf(m[1] ? '$' : m[2])));
+        if (!scale && !money && !negative && Number.isInteger(v) && v >= 1900 && v <= 2100 && !/,/.test(m[2])) continue;   // a year
+        const size = scale ? v * SCALE[scale.toLowerCase().replace(/(?<=[a-z]{4})s$/, '')] : v;
+        out.push({ value: negative && size !== 0 ? -size : size, count: !scale && !money && !negative && Number.isInteger(v) && v <= 10 });
     }
     return out;
 }
@@ -57,9 +69,17 @@ function amounts(text) {
     return read(text).map((a) => a.value);
 }
 
+/** One amount of a text against one a source states: a negative one only by a negative one; sizes as described above. */
+function matches(v, s) {
+    if (v < 0 && s >= 0) return false;
+    const a = Math.abs(v);
+    const b = Math.abs(s);
+    return Math.abs(a - b) <= 0.005 || (a >= 1000 && Math.abs(a - b) / Math.max(b, 1) <= 0.01);
+}
+
 function grounded(text, sourceText) {
     const have = amounts(sourceText);
-    return read(text).every(({ value: v, count }) => count || have.some((s) => Math.abs(v - s) <= 0.005 || (v >= 1000 && Math.abs(v - s) / Math.max(s, 1) <= 0.01)));
+    return read(text).every(({ value: v, count }) => count || have.some((s) => matches(v, s)));
 }
 
 module.exports = { MONTHS, DATES, amounts, grounded, sentences };

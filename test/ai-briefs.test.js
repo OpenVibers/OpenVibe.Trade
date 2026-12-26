@@ -494,6 +494,60 @@ const quiet = { log() {}, warn() {}, error() {} };
         } finally { aiOutput = keepOutput; }
     });
 
+    await check('signed-amount: a minus is part of the amount: "Cash was -$50" for a source\'s "$50" is left out', async () => {
+        const { grounded, amounts } = require('../server/domain/grounding');
+        // Review of 12-25: the sign was dropped, so -$50 read as 50 and was "grounded" by a source's $50.
+        assert.deepStrictEqual(amounts('Cash was -$50'), [-50]);
+        assert.strictEqual(grounded('Cash was -$50', 'Cash was $50'), false, 'a negative amount is not stated by a positive one');
+        for (const text of ['Cash was $-50.', 'Cash was \u2212$50.', 'Cash was \u2013$50.', 'Cash was USD -50.', 'Cash was -US$50.', 'Cash was -50 USD.', 'Cash was minus $50.', 'Cash was negative $50.', 'Cash was -$50.00.', 'Cash was -$7.95M.']) {
+            assert.strictEqual(grounded(text, 'Cash was $50 and $7,950,000'), false, text);
+        }
+        assert.strictEqual(grounded('Cash was -5.', 'Cash was 5'), false, 'a signed small number is no count: it is checked');
+        assert.strictEqual(grounded('Cash was -2000.', 'Cash was 2000'), false, 'a signed number is no year either');
+        assert.strictEqual(grounded('Net income was -$50.', 'Net income: -50 USD'), true, 'the negative amount a source states stays');
+        assert.strictEqual(grounded('Net income was -$12.8 billion.', 'Net income: -12831000000 USD'), true, 'rounded, with its sign');
+        assert.strictEqual(grounded('A net loss of $50.', 'Net income: -50 USD'), true, 'an amount written without a sign is its size');
+        // A dash between numbers, after a letter, or as a list dash is no sign.
+        assert.deepStrictEqual(amounts('Shares were $40-$50, 10-50 a day, in SC-03.'), [40, 50, 10, 50, 3]);
+        assert.deepStrictEqual(amounts('- 50 shares'), [50]);
+        assert.deepStrictEqual(amounts('From 40 - 50 shares.'), [40, 50]);
+        assert.deepStrictEqual(amounts('Filing 0000320193-26-000090.'), [320193, 26, 90]);
+
+        const y = await t.instrument({ symbol: 'SIGN', name: 'Signed Amount Inc.', cik: '1001005' });
+        await t.ctx.facts.record(y);
+        await resetBriefs();
+        const eps = (input) => input.sources.findIndex((x) => /Diluted EPS/.test(x.title));
+        const EPS = 'Diluted EPS for the quarter was $2.02.';
+        const WRONG = ['Diluted EPS for the quarter was -$2.02.', 'Diluted EPS for the quarter was $-2.02.', 'Diluted EPS for the quarter was minus $2.02.'];
+        const keepOutput = aiOutput;
+
+        // A brief kept before this rule, shown again: the negative amount no source states is left out too.
+        await db.prepare(`INSERT INTO trade_ai_briefs (id, instrument_id, summary, points, cites, gaps, as_of, inputs_hash, run_id, model, trigger, created_at)
+            VALUES (?, ?, ?, ?, '[]', '[]', ?, 'old', 'run_sign_before', 'old-model', 'report', ?)`)
+            .run('tbr_sign_before', y.id, `${EPS} ${WRONG.join(' ')}`, JSON.stringify(WRONG.concat(EPS).map((text) => ({ text, cites: [] }))), t.clock.now(), t.clock.now());
+        const shown = await t.ctx.briefs.latest(y);
+        assert.strictEqual(shown.summary, EPS, 'an old brief shows no -$2.02 Trade does not hold');
+        assert.deepStrictEqual(shown.points.map((p) => p.text), [EPS]);
+        assert.ok(!(await t.get('/i/SIGN/brief')).text.includes('-$2.02'), 'nor its page');
+
+        aiOutput = (input) => ({
+            summary: `${EPS} ${WRONG.join(' ')}`,
+            observations: WRONG.map((text) => ({ text, citations: [eps(input)] })).concat({ text: EPS, citations: [eps(input)] }),
+            citations: [eps(input)], gaps: [],
+        });
+        t.clock.advance(1000);
+        try {
+            assert.strictEqual((await t.ctx.briefs.make(y, { trigger: 'reader' })).created, true);
+            const b = await t.ctx.briefs.latest(y);
+            assert.strictEqual(b.summary, EPS, 'the sentences with a negative EPS are left out when kept');
+            assert.deepStrictEqual(b.points.map((p) => p.text), [EPS], `only the stated EPS stays: ${JSON.stringify(b.gaps)}`);
+            assert.strictEqual(b.gaps.filter((g) => /an amount its sources do not state/.test(g)).length, WRONG.length, JSON.stringify(b.gaps));
+            assert.ok(b.gaps.some((g) => /^Left out of the summary \(an amount no source states\): Diluted EPS for the quarter was -\$2\.02/.test(g)), JSON.stringify(b.gaps));
+            const row = await db.prepare('SELECT summary, points FROM trade_ai_briefs WHERE instrument_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(y.id);
+            assert.ok(!/-\$2\.02|\$-2\.02|minus \$2\.02/.test(`${row.summary} ${row.points}`), 'never stored either');
+        } finally { aiOutput = keepOutput; }
+    });
+
     await t.close();
     done();
 })();

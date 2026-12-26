@@ -176,7 +176,8 @@ function createDossiers({ store, ai = null, log = console }) {
             if (!cites.length) { gaps.push(`Left out (no source cited): ${text.slice(0, 200)}`); continue; }
             if (!grounded(text, cites.map(said).join('\n'))) { gaps.push(`Left out (a number its sources do not state): ${text.slice(0, 200)}`); continue; }
             if (changesToItself(text)) { gaps.push(`Left out (a change to the same number): ${text.slice(0, 200)}`); continue; }
-            const nums = new Set(amounts(text).filter((v) => v > 10));
+            // Sizes: a negative amount (grounding.js reads its sign) is compared with earlier facts by its size, as before.
+            const nums = new Set(amounts(text).map(Math.abs).filter((v) => v > 10));
             const date = f.date ? String(f.date).slice(0, 40) : null;
             const kinds = cites.map((n) => prepared.input.sources[n].source_type);
             if (facts.some((g) => repeats({ date, nums, cites, kinds }, g))) {
