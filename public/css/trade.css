@@ -51,6 +51,15 @@ tr.is-stale td, tr.is-stale th { background: rgba(245, 158, 11, .07); }
   table.it-table td.num data { white-space: nowrap; }
   table.it-table td.num .muted { display: block; font-size: .8rem; }
 }
+/* Views (Shared's ov-views.js): after a row's time, the dot only once a number is drawn; on a phone under the symbol. */
+[data-ov-view-count].ov-view-count { margin-left: .35em; white-space: nowrap; }
+[data-ov-view-count].ov-view-count::before { content: '\00b7'; }
+table.it-table .it-views-sm { display: none; }
+@media (max-width: 600px) {
+  table.it-table .it-views-wide { display: none; }
+  table.it-table .it-views-sm.ov-view-count { display: flex; margin: 2px 0 0; font-size: .8rem; color: var(--text-muted, #7386a3); }
+  table.it-table .it-views-sm.ov-view-count::before { content: none; }
+}
 @media (max-width: 640px) { .ai-brief.is-coming { min-height: calc(var(--chars, 800) * .6px + 260px); } }
 .context-body { border-left: 3px solid var(--border-light, #2c3d5c); padding-left: 14px; }
 .disclosure { border: 1px solid var(--warning, #f59e0b); border-radius: 8px; padding: 6px 12px; }
