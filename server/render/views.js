@@ -172,18 +172,30 @@ function clip(text, n) {
     return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), n - 20))}…`;
 }
 
+/**
+ * An instrument's one views ref, the same one Search indexes it by (owner trade, type instrument, its id): Media's view
+ * store counts each card a second on screen and each opened page under it. Only an active instrument is a public item;
+ * an archived one is on no list, so it is counted for nobody and says no number.
+ */
+const viewRef = (i) => (i && i.id && i.status === 'active' ? `trade:instrument:${i.id}` : null);
+const viewAttr = (i) => (viewRef(i) ? html` data-ov-view="${viewRef(i)}"` : '');
+const viewCount = (i, cls = 'it-views-wide') => (viewRef(i) ? html`<span class="${cls}" data-ov-view-count></span>` : '');
+
 /** The instruments table: each row's headline number (or newest filing), as on the old front page. */
 function instrumentsTable({ instruments, latest = new Map(), latestDocs = new Map(), urls, caption = null }) {
     // The exchange column only when an instrument on the page has one (a currency has none to record).
     const exchanges = instruments.some((i) => i.exchange);
     // The headline number when there is one; else the newest filing (most companies on a given day only filed); else
     // nothing to show yet beyond the SEC's company list.
+    // The row's views stand right after its time, in the same words' size and colour (Shared's ov-views.js fills the place).
+    // On a phone the time already fills its narrow column, so the number goes under the symbol instead (trade.css), where
+    // the row is always taller than the symbol and it adds no line.
     const latestCell = (i, o, d) => (o
-        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? `, ${o.period}` : html`, ${when(o.observed_at)}`}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
-        : d ? html`<td><a href="${urls.path.instrument(i)}#${d.id}">${d.form_type ? html`<span class="badge">${d.form_type}</span> ` : ''}filed ${when(d.published_at || d.first_seen_at)}</a></td>`
-            : html`<td><span class="muted">on the SEC's company list</span></td>`);
-    const rows = instruments.map((i) => html`<tr>
-        <td><a href="${urls.path.instrument(i)}"><strong>${i.symbol}</strong></a></td>
+        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? `, ${o.period}` : html`, ${when(o.observed_at)}`}${viewCount(i)}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
+        : d ? html`<td><a href="${urls.path.instrument(i)}#${d.id}">${d.form_type ? html`<span class="badge">${d.form_type}</span> ` : ''}filed ${when(d.published_at || d.first_seen_at)}${viewCount(i)}</a></td>`
+            : html`<td><span class="muted">on the SEC's company list${viewCount(i)}</span></td>`);
+    const rows = instruments.map((i) => html`<tr${viewAttr(i)}>
+        <td><a href="${urls.path.instrument(i)}"><strong>${i.symbol}</strong></a>${viewCount(i, 'it-views-sm')}</td>
         <td>${i.name}<span class="it-sub muted">${i.kind}${i.exchange ? ` · ${i.exchange}` : ''}</span></td><td class="it-kind">${i.kind}</td>${exchanges ? html`<td class="it-exch">${i.exchange || html`<span class="muted">not recorded</span>`}</td>` : ''}${latestCell(i, latest.get(i.id), latestDocs.get(i.id))}
     </tr>`);
     return html`<table tabindex="0" class="data it-table">${caption ? html`<caption>${caption}</caption>` : ''}<thead><tr><th scope="col">Symbol</th><th scope="col">Name</th><th scope="col" class="it-kind">Kind</th>${exchanges ? html`<th scope="col" class="it-exch">Exchange</th>` : ''}<th scope="col">Latest</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -455,7 +467,7 @@ ${observationsList(instrument, observations, new Map(sources.map((s) => [s.key, 
 </ul></details></section>`;
     return html`${raw(crumbs)}
 <h1>${instrument.symbol} <span class="name">${instrument.name}</span></h1>
-<p class="meta">${meta}${other.length ? html` · also ${other.map((a) => a.value).join(', ')}` : ''}${instrument.status !== 'active' ? html` · <span class="badge stale">archived</span>` : ''}</p>
+<p class="meta">${meta}${other.length ? html` · also ${other.map((a) => a.value).join(', ')}` : ''}${instrument.status !== 'active' ? html` · <span class="badge stale">archived</span>` : ''}${viewRef(instrument) ? html`<span data-ov-view-count="${viewRef(instrument)}"></span>` : ''}</p>
 ${notice(d.notice)}
 ${d.price ? raw(String(require('./markets').priceSection(d.price))) : ''}
 ${briefPlace(instrument, d)}
@@ -672,4 +684,4 @@ const observationStyles = `
 @media (min-width: 700px) { .obs-item { padding: 11px 14px 8px; } .obs-value { font-size: 1.6rem; } }
 `;
 
-module.exports = { observationStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, briefSection, briefPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };
+module.exports = { viewRef, observationStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, briefSection, briefPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };

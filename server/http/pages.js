@@ -251,6 +251,7 @@ function createPages(ctx) {
             styles: ['kit.css', 'kit-data.css'],
             inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES],
             personal: Boolean(signedIn) || Boolean(price && price.failed),
+            viewOpen: views.viewRef(instrument),
             body: views.instrumentPage({
                 ...data, instrument, urls, pager, notice: common.noticeOf(req),
                 context: data.context, pending: viewer.editor ? await context.pending(instrument) : [],
