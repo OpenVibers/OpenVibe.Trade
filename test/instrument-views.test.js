@@ -62,6 +62,7 @@ const rows = (html) => [...strip(html).matchAll(/<table[^>]*class="data it-table
         assert.strictEqual(r.status, 200, r.text);
         const html = strip(r.text);
         assert.match(html, new RegExp(`<main id="main" data-ov-view-open="${ref(acme)}" class="page">`));
+        assert.match(html, /<body[^>]*class="[^"]*\btr-company\b[^"]*"/, 'the real company route opts into the phone layout');
         assert.strictEqual((html.match(/data-ov-view-open=/g) || []).length, 1, 'one open per page');
         assert.match(html, new RegExp(`<p class="meta">[^\\n]*<span data-ov-view-count="${ref(acme)}"></span></p>`));
         assert.ok(!/data-ov-view="/.test(html), 'the page itself is no impression card');
