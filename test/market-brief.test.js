@@ -128,7 +128,8 @@ const MARKET_WORKFLOW = 'trade.summarize_market_context';
             assert.strictEqual(item.site, 'trade');
             assert.strictEqual(item.url, '/market/2026-09-22');
             assert.strictEqual(item.editUrl, '/market/2026-09-22');
-            assert.ok(item.reasons.some((x) => x.code === 'financial_publication'), 'financial publication requires a person even when its quality can be checked automatically');
+            assert.ok(item.reasons.some((x) => x.code === 'financial_publication' && /financial market analysis/.test(x.text)), JSON.stringify(item.reasons));
+            assert.ok(!item.reasons.some((x) => x.code === 'ai_generated_unreviewed'), 'the financial reason replaces the generic AI-draft reason');
             assert.match(item.review.path, /^\/api\/v1\/market-briefs\/tmk_[^/]+\/review$/);
         });
 
