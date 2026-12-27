@@ -247,9 +247,10 @@ function createPages(ctx) {
             decision: pageNo === 1 ? decision : { ...decision, canonical: urls.instrument(instrument) },
             jsonLd: reading.jsonLd(instrument),
             feeds: ['rss', 'atom', 'json'].map((t) => ({ type: t, href: urls.path.documentsFeed(instrument, t), title: `${instrument.symbol} documents` })),
+            bodyClass: instrument.kind === 'equity' ? 'tr-company' : undefined,
             // The compact observation rows, the folds and the one-tap watch/alert forms use the OpenVibe Kit's tokens.
             styles: ['kit.css', 'kit-data.css'],
-            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES],
+            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES, instrument.kind === 'equity' ? views.companyPhoneStyles : ''].filter(Boolean),
             personal: Boolean(signedIn) || Boolean(price && price.failed),
             viewOpen: views.viewRef(instrument),
             body: views.instrumentPage({

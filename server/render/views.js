@@ -685,4 +685,39 @@ const observationStyles = `
 @media (min-width: 700px) { .obs-item { padding: 11px 14px 8px; } .obs-value { font-size: 1.6rem; } }
 `;
 
-module.exports = { viewRef, observationStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, briefSection, briefPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };
+// A company page on a phone (docs/company-phone-layout.md), written into that page only: trade.css is every page's
+// stylesheet, and the home page's CSS budget (test/perf-budget.test.js) is not spent on rules it never uses.
+const companyPhoneStyles = `
+/* Company pages: keep the desktop layout and the figures themselves. At phone
+   widths the actual target box, not an overlapping invisible pseudo-element,
+   supplies the finger room. Units can move as a whole; a figure never breaks. */
+@media (max-width: 640px) {
+  .tr-company .page { min-width: 0; overflow-wrap: anywhere; }
+  .tr-company .page h1, .tr-company .page h1 .name { overflow-wrap: anywhere; }
+  .tr-company .page :is(section, .obs-item, .mk-price, .mk-facts dd) { min-width: 0; }
+  .tr-company .page :is(small, .obs-note, .ovk-badge, .badge) { font-size: max(12px, .75rem); }
+  .tr-company .page .obs-value {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px;
+    max-width: 100%; min-width: 0; font-size: clamp(1.1rem, 5.2vw, 1.4rem);
+  }
+  .tr-company .page .obs-value data { white-space: nowrap; }
+  .tr-company .page .obs-value small { font-size: max(12px, .76rem); white-space: nowrap; }
+  .tr-company .page :is(a[href], button, summary, input:not([type=hidden]), select, textarea) {
+    min-width: 44px; min-height: 44px; max-width: 100%;
+  }
+  .tr-company .page a[href] {
+    display: inline-flex; align-items: center; justify-content: flex-start;
+    vertical-align: middle; white-space: normal; overflow-wrap: anywhere;
+  }
+  .tr-company .page :is(.obs-line, .obs-detail-grid) a { gap: .25em; }
+  .tr-company .page .obs-line a svg { width: 1em; height: 1em; flex: none; vertical-align: middle; }
+  .tr-company .page .tr-chips :is(a, [aria-current]) { min-width: 44px; min-height: 44px; justify-content: center; }
+  .tr-company .page a.cite { display: inline-flex; align-items: center; justify-content: center; }
+  .tr-company .page :is(a.cite, .pp-table td a, .mk-table td a, .tr-more)::after { content: none; }
+  .tr-company .page #sources.ovk-table-wrap { padding: 8px; max-width: 100%; }
+  .tr-company .page #sources .ovk-table { margin: 0; }
+  .tr-company .page .mk-facts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: .4rem .8rem; }
+}
+`;
+
+module.exports = { viewRef, observationStyles, companyPhoneStyles, instrumentsTable, instrumentsPage, filingsPage, filingLine, formLabel, FORM_LABEL, recentBriefs, tradeShowcase, resolvePage, instrumentPage, briefSection, briefPage, sourcesPage, watchlistsPage, watchlistPage, watchlistGate, editorHome, editorInstrument, errorPage, when, staleBadge, grouped, clip, timeTag };

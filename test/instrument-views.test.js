@@ -62,6 +62,11 @@ const rows = (html) => [...strip(html).matchAll(/<table[^>]*class="data it-table
         assert.strictEqual(r.status, 200, r.text);
         const html = strip(r.text);
         assert.match(html, new RegExp(`<main id="main" data-ov-view-open="${ref(acme)}" class="page">`));
+        assert.match(html, /<body[^>]*class="[^"]*\btr-company\b[^"]*"/, 'the real company route opts into the phone layout');
+        // The phone rules ride on the company page itself, not in trade.css, which every page (the home's CSS budget) loads.
+        assert.ok([...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].some((m) => m[1].includes('.tr-company .page .obs-value')), 'the company page carries its phone rules');
+        assert.ok(!fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'trade.css'), 'utf8').includes('.tr-company'), 'trade.css has no company-only rules');
+        assert.ok(!(await t.get('/')).text.includes('.tr-company'), 'the home page ships no company-only rules');
         assert.strictEqual((html.match(/data-ov-view-open=/g) || []).length, 1, 'one open per page');
         assert.match(html, new RegExp(`<p class="meta">[^\\n]*<span data-ov-view-count="${ref(acme)}"></span></p>`));
         assert.ok(!/data-ov-view="/.test(html), 'the page itself is no impression card');
