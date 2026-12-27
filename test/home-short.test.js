@@ -29,7 +29,18 @@ const quiet = { log() {}, warn() {}, error() {} };
             const r = await t.get('/');
             assert.strictEqual(r.status, 200, r.text);
             const page = r.text;
-            const block = page.slice(page.indexOf('<div class="pick" id="pick-data">'), page.indexOf('<div class="pick" id="pick-data">') + 6000);
+            // The whole block, to its own closing </div> (not a fixed number of characters: a longer pane must not
+            // push the last one out of what is checked).
+            const start = page.indexOf('<div class="pick" id="pick-data">');
+            let end = -1;
+            const tags = /<div[\s>]|<\/div>/g;
+            tags.lastIndex = Math.max(start, 0);
+            for (let depth = 0, m; start >= 0 && (m = tags.exec(page));) {
+                depth += m[0] === '</div>' ? -1 : 1;
+                if (depth === 0) { end = tags.lastIndex; break; }
+            }
+            assert.ok(end > start, 'the pick block closes');
+            const block = page.slice(start, end);
             assert.ok(block.startsWith('<div class="pick" id="pick-data">'), 'the pick block is on the home');
             assert.ok(/<input type=\"radio\" class=\"ov-parts-r\"[^>]* checked>/.test(block), 'the first part is open on a phone (Shared pick(): tabs, 11-12)');
             assert.match(block, /<div class=\"ov-parts ov-parts--front\" data-parts=\"\d+\">/, 'its parts are tabs on a phone');
