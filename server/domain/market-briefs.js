@@ -324,11 +324,11 @@ function createMarketBriefs({ store, config, ctx, ai, log = console }) {
         if (!row || await q.latestReview.get(row.id)) return [];
         return [{
             site: 'trade', kind: 'market_brief', id: row.id,
-            title: `Market brief, ${row.brief_date}`,
+            title: `Market brief, ${row.brief_date}`, excerpt: String(row.summary || '').slice(0, 700),
             revision: 1, state: 'draft',
             url: `/market/${row.brief_date}`, editUrl: `/market/${row.brief_date}`,
             createdAt: iso(row.created_at),
-            reasons: [{ code: 'ai_generated_unreviewed', effect: 'noindex', detail: 'the market brief is an AI draft', text: 'AI-written and not yet reviewed by a person.' }],
+            reasons: [{ code: 'financial_publication', effect: 'noindex', detail: 'financial publication requires editorial accountability', text: 'A person must decide whether this financial market analysis is suitable for publication.' }],
             review: { method: 'POST', path: `/api/v1/market-briefs/${encodeURIComponent(row.id)}/review` },
         }];
     }

@@ -236,11 +236,11 @@ function createContext({ store, config, ctx }) {
                 if (review) continue;
                 items.push({
                     site: 'trade', kind: 'company_page', id: row.entity_id,
-                    title: `${row.symbol} — ${row.name}`,
+                    title: `${row.symbol} — ${row.name}`, ref: row.symbol, excerpt: String(row.content || '').slice(0, 700),
                     revision: row.number, state: row.number > (row.context_published_revision || 0) ? 'draft' : 'published',
                     url: ctx.urls.instrument({ symbol: row.symbol }), editUrl: `/editor/i/${encodeURIComponent(row.symbol)}`,
                     createdAt: new Date(row.created_at).toISOString(),
-                    reasons: [{ code: 'ai_generated_unreviewed', effect: 'noindex', detail: 'company context is an AI draft', text: 'AI-written and not reviewed by a person.' }],
+                    reasons: [{ code: 'financial_publication', effect: 'noindex', detail: 'financial publication requires editorial accountability', text: 'A person must decide whether this financial company analysis is suitable for publication.' }],
                     review: { method: 'POST', path: `/api/v1/instruments/${encodeURIComponent(row.symbol)}/context/revisions/${row.number}/review` },
                 });
             }

@@ -32,7 +32,7 @@ const WORDS = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
             assert.ok(item, 'the AI draft is waiting');
             assert.deepStrictEqual([item.site, item.kind, item.revision], ['trade', 'company_page', 1]);
             assert.strictEqual(item.review.path, '/api/v1/instruments/ACME/context/revisions/1/review');
-            assert.ok(item.reasons.some((x) => x.code === 'ai_generated_unreviewed' && /AI-written/.test(x.text)));
+            assert.ok(item.reasons.some((x) => x.code === 'financial_publication' && /financial company analysis/.test(x.text)));
             const no = await t.get('/api/v1/review-queue', { as: t.alice });
             assert.strictEqual(no.status, 403);
             assert.strictEqual(no.json().code, 'editor.forbidden');
