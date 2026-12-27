@@ -114,6 +114,10 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 .tr-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
 .page .tr-head h2 { margin: 0; font-family: var(--ov-font, 'Inter', system-ui, sans-serif); font-size: clamp(22px, 2.6vw, 30px); letter-spacing: -.02em; }   /* the showcase sections' size (.sc-sec) */
 .tr-more { font-weight: 600; font-size: .95rem; text-decoration: none; }
+.tr-more, .tr-market-teaser a { display: inline-flex; align-items: center; gap: 6px; }
+.tr-link-label { text-box-trim: trim-both; text-box-edge: cap alphabetic; translate: 0 calc((1ex - 1cap) / 3); }
+.tr-more > [aria-hidden], .tr-market-teaser a > [aria-hidden] { display: grid; place-items: center; flex: none; width: 14px; height: 14px; }
+.tr-more svg, .tr-market-teaser a svg { display: block; width: 14px; height: 14px; }
 .tr-more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tr-lede { margin: 4px 0 14px; color: var(--text-secondary, #96a7c2); }
 .tr-market-teaser { margin: 24px 0 0; font-weight: 600; }
