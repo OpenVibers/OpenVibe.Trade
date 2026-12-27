@@ -322,13 +322,18 @@ function createMarketBriefs({ store, config, ctx, ai, log = console }) {
         if (!enabled) return [];
         const row = await q.latest.get();
         if (!row || await q.latestReview.get(row.id)) return [];
+        // A brief may be points only (make() keeps one with no summary when its observations are cited), so the
+        // excerpt falls back to the observation text the editor is asked to judge.
+        const summary = String(row.summary || '').trim();
+        const points = parse(row.points, []);
+        const excerpt = (summary || (Array.isArray(points) ? points : []).map((p) => String(p && p.text || '').trim()).filter(Boolean).join(' ')).slice(0, 700);
         return [{
             site: 'trade', kind: 'market_brief', id: row.id,
-            title: `Market brief, ${row.brief_date}`,
+            title: `Market brief, ${row.brief_date}`, excerpt,
             revision: 1, state: 'draft',
             url: `/market/${row.brief_date}`, editUrl: `/market/${row.brief_date}`,
             createdAt: iso(row.created_at),
-            reasons: [{ code: 'ai_generated_unreviewed', effect: 'noindex', detail: 'the market brief is an AI draft', text: 'AI-written and not yet reviewed by a person.' }],
+            reasons: [{ code: 'financial_publication', effect: 'noindex', detail: 'financial publication requires editorial accountability', text: 'A person must decide whether this financial market analysis is suitable for publication.' }],
             review: { method: 'POST', path: `/api/v1/market-briefs/${encodeURIComponent(row.id)}/review` },
         }];
     }

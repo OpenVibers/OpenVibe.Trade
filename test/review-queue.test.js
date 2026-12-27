@@ -32,7 +32,7 @@ const WORDS = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
             assert.ok(item, 'the AI draft is waiting');
             assert.deepStrictEqual([item.site, item.kind, item.revision], ['trade', 'company_page', 1]);
             assert.strictEqual(item.review.path, '/api/v1/instruments/ACME/context/revisions/1/review');
-            assert.ok(item.reasons.some((x) => x.code === 'ai_generated_unreviewed' && /AI-written/.test(x.text)));
+            assert.ok(item.reasons.some((x) => x.code === 'financial_publication' && /financial company analysis/.test(x.text)));
             const no = await t.get('/api/v1/review-queue', { as: t.alice });
             assert.strictEqual(no.status, 403);
             assert.strictEqual(no.json().code, 'editor.forbidden');
@@ -52,6 +52,37 @@ const WORDS = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
         });
     } finally {
         await t.close();
+    }
+
+    // A market brief may be points only: no summary, one cited observation. The editor must still see what to judge.
+    const marketAi = {
+        enabled: true, WORKFLOW: 'trade.summarize_market_context',
+        async run(input) {
+            const rate = input.sources.findIndex((s) => s.source_type === 'trade.rate');
+            return {
+                runId: 'run_points_only', model: 'test-model', stub: false,
+                output: { summary: '', observations: [{ text: 'North recorded 8 units.', observed_at: null, citations: [rate] }], disclaimer: 'Informational only; not investment advice.', citations: [], gaps: [] },
+            };
+        },
+    };
+    const m = await boot({ ai: marketAi, log: { log() {}, warn() {}, error() {} } });
+    try {
+        await check('points-only-brief-has-excerpt: a market brief with no summary shows its cited observation', async () => {
+            const usd = await m.ctx.instruments.create({ kind: 'currency', symbol: 'USD', name: 'US Dollar' }, m.editor.subject);
+            await m.observe(usd, { metric: 'rate', value: '1.1650', unit: 'ratio', currency: null, source_ref: 'rate-usd-today', observed_at: m.iso(m.T0 - 3600e3), retrieved_at: m.iso(m.T0 - 1800e3) });
+            const made = await m.ctx.marketBriefs.make();
+            assert.strictEqual(made.created, true, JSON.stringify(made));
+            assert.strictEqual(made.brief.summary, '');
+            const q = await m.get('/api/v1/review-queue', { as: m.editor });
+            assert.strictEqual(q.status, 200, q.text);
+            const item = q.json().items.find((i) => i.kind === 'market_brief');
+            assert.ok(item, 'the points-only brief is waiting');
+            assert.strictEqual(item.excerpt, 'North recorded 8 units.');
+            assert.strictEqual(item.review.path, `/api/v1/market-briefs/${made.brief.id}/review`);
+            assert.ok(item.reasons.some((x) => x.code === 'financial_publication' && /financial market analysis/.test(x.text)));
+        });
+    } finally {
+        await m.close();
         done();
     }
 })().catch((e) => { console.error(e); process.exit(1); });
