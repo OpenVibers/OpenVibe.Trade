@@ -50,7 +50,7 @@ function fixture(kind) {
         viewer:{kind:'anonymous'},loginHref:'/auth/login',watchlists:[],pending:[] };
 }
 const sharedStyles = ['kit.css','kit-data.css'];
-const inlineStyles = [views.observationStyles, require('../server/render/people').STYLES, require('../server/render/markets').STYLES, require('../server/render/funds').STYLES, require('../server/render/congress').STYLES];
+const inlineStyles = [views.observationStyles, require('../server/render/people').STYLES, require('../server/render/markets').STYLES, require('../server/render/funds').STYLES, require('../server/render/congress').STYLES, views.companyPhoneStyles];
 const themes = BUILTIN_THEMES.filter(t=>['paper','vibe'].includes(t.id));
 assert.equal(themes.length,2);
 const cases = Object.keys(names);

@@ -250,7 +250,7 @@ function createPages(ctx) {
             bodyClass: instrument.kind === 'equity' ? 'tr-company' : undefined,
             // The compact observation rows, the folds and the one-tap watch/alert forms use the OpenVibe Kit's tokens.
             styles: ['kit.css', 'kit-data.css'],
-            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES],
+            inlineStyles: [views.observationStyles, require('../render/people').STYLES, require('../render/markets').STYLES, require('../render/funds').STYLES, require('../render/congress').STYLES, instrument.kind === 'equity' ? views.companyPhoneStyles : ''].filter(Boolean),
             personal: Boolean(signedIn) || Boolean(price && price.failed),
             viewOpen: views.viewRef(instrument),
             body: views.instrumentPage({

@@ -1,6 +1,6 @@
 # A company page on a phone
 
-The mobile rule is scoped to equity instrument pages and to viewports at most 640 CSS pixels wide. The existing desktop markup, observation numbers and order, source times and wording are unchanged. The source and citation links have real, non-overlapping hit boxes, not enlarged invisible pseudo-elements. Citations keep their small visual label. Figures stay together; a unit or a freshness badge can move as a whole if needed. The sources table retains its stack layout with room inside its card.
+The mobile rule is scoped to equity instrument pages and to viewports at most 640 CSS pixels wide. It is written into the company page itself (`views.companyPhoneStyles`, inline), not into `trade.css`, so the home page and every other page do not load it. The existing desktop markup, observation numbers and order, source times and wording are unchanged. The source and citation links have real, non-overlapping hit boxes, not enlarged invisible pseudo-elements. Citations keep their small visual label. Figures stay together; a unit or a freshness badge can move as a whole if needed. The sources table retains its stack layout with room inside its card.
 
 ## Local Chromium evidence
 
