@@ -4,23 +4,32 @@
  *
  *   GET /people[?q=]                      who sold and bought the most, signals, the newest trades; a name search
  *   GET /p/:cik-:slug, /p/:cik-:slug.json a person: roles, their automatic portfolio, signals, holdings, every row
- *   GET /insiders[.json]?side=&min=&symbol=&before=   insider buys and sells on the market, newest first
- *   GET /signals[.json]?kind=&before=     signals from the filings
+ *   GET /insiders[.json]?side=&min=&symbol=&before=&cursor=   insider buys and sells on the market, newest first
+ *   GET /signals[.json]?kind=&before=&cursor=     signals from the filings
  *   GET /api/v1/people?q=  /api/v1/people/:cik  /api/v1/people/movers?side=&days=  /api/v1/insiders  /api/v1/signals
+ *   Lists page by `cursor=` (each answer's `next`, null at the end; a malformed one is a 400); the API also takes
+ *   `since=<ISO time>`: only rows first seen at or after it, and `as_of=<ISO time>`: the list as Trade knew it then
+ *   (http/as-of.js), each row with `changed_since`.
  *
  * Information only (ADR-025): nothing here places or takes an order. Handler names say what is shown.
  */
 const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
+const { ApiError, asApiError } = require('./errors');
 const views = require('../render/people');
 const { symbolsOf } = require('../render/tickers');
+const { timeParam, asOfParam } = require('./as-of');
 const { STYLES } = views;
 const { FEEDS, trail, profilePage } = require('../render/page-meta');
 const { elsewhere } = require('../render/elsewhere');
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ['big_sale', 'stake_sold', 'first_sale', 'cluster_selling', 'own_money_buy'];
+
+const cursorParam = (query) => (query.cursor === undefined ? null : String(query.cursor));
+// The day a row sorts by (a trade dated after its own filing sorts by the filing): what before= compares.
+const sortDay = (r) => (r.date_suspect ? r.filed : r.date);
 
 function filterOf(query) {
     const side = query.side === 'sales' ? 'sales' : query.side === 'buys' ? 'buys' : 'all';
@@ -81,14 +90,16 @@ function createPeoplePages(ctx) {
         });
     });
 
+    const refuse = (res, err) => { const e = asApiError(err); if (!e || e.status !== 400) throw err; res.status(400).type('application/problem+json').json({ type: 'about:blank', title: 'Bad request', status: 400, detail: e.message }); };
     const insiders = async (req) => {
         const f = filterOf(req.query);
-        const rows = await people.feed({ codes: f.codes, symbol: f.symbol, minUsd: f.min, before: f.before, limit: 50 });
-        const next = rows.length === 50 ? rows[rows.length - 1].date : null;
-        return { f, rows, next };
+        const { rows, next: cursor } = await people.feedPage({ codes: f.codes, symbol: f.symbol, minUsd: f.min, before: f.before, cursor: cursorParam(req.query), limit: 50 });
+        return { f, rows, next: cursor ? sortDay(rows[rows.length - 1]) : null, cursor };
     };
     define(router, 'get', '/insiders', 'showInsiderTrades', async (req, res) => {
-        const { f, rows, next } = await insiders(req);
+        let got;
+        try { got = await insiders(req); } catch (err) { return common.failure(req, res, err); }
+        const { f, rows, cursor } = got;
         pub(res, 60);
         const plain = f.side === 'all' && !f.min && !f.symbol && !f.before;
         const decision = plain ? listing('/insiders') : seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/insiders'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } });
@@ -97,23 +108,26 @@ function createPeoplePages(ctx) {
             description: 'Insider buys and sells on the market from SEC Form 4 filings, newest first: who, which company, how many shares, at what price.',
             feeds: FEEDS,
             jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'Insider trades' }], urls.abs, urls.abs('/insiders'))].filter(Boolean),
-            inlineStyles: [STYLES], body: views.insidersPage({ rows, filter: f, next, known: await instruments.existing(symbolsOf(rows, [f])) }),
+            inlineStyles: [STYLES], body: views.insidersPage({ rows, filter: f, next: cursor, known: await instruments.existing(symbolsOf(rows, [f])) }),
         });
     });
     define(router, 'get', '/insiders.json', 'showInsiderTradesJson', async (req, res) => {
-        const { rows, next } = await insiders(req);
+        let got;
+        try { got = await insiders(req); } catch (err) { return refuse(res, err); }
         pub(res, 60);
-        res.json({ data: rows, next_before: next });
+        res.json({ data: got.rows, next: got.cursor, next_before: got.next });
     });
 
     const signalsOf = async (req) => {
         const kinds = KINDS.includes(req.query.kind) ? [req.query.kind] : [];
         const before = typeof req.query.before === 'string' && DAY_RE.test(req.query.before) ? req.query.before : null;
-        const list = await people.recentSignals({ kinds, before, limit: 50 });
-        return { kinds, list, next: list.length === 50 ? list[list.length - 1].on : null };
+        const { list, next: cursor } = await people.signalPage({ kinds, before, cursor: cursorParam(req.query), limit: 50 });
+        return { kinds, list, next: cursor ? list[list.length - 1].on : null, cursor };
     };
     define(router, 'get', '/signals', 'showSignals', async (req, res) => {
-        const { kinds, list, next } = await signalsOf(req);
+        let got;
+        try { got = await signalsOf(req); } catch (err) { return common.failure(req, res, err); }
+        const { kinds, list, cursor: next } = got;
         pub(res, 60);
         const decision = kinds.length ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/signals'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/signals');
         common.page(req, res, {
@@ -137,9 +151,10 @@ function createPeoplePages(ctx) {
         });
     });
     define(router, 'get', '/signals.json', 'showSignalsJson', async (req, res) => {
-        const { list, next } = await signalsOf(req);
+        let got;
+        try { got = await signalsOf(req); } catch (err) { return refuse(res, err); }
         pub(res, 60);
-        res.json({ data: list, next_before: next });
+        res.json({ data: got.list, next: got.cursor, next_before: got.next });
     });
     return router;
 }
@@ -164,18 +179,24 @@ function createPeopleApi(ctx) {
         const p = await people.person(req.params.cik);
         return p ? res.json(p) : problem(res, 404, 'No such person in the filings read so far');
     });
-    define(router, 'get', '/insiders', 'listInsiderTrades', async (req, res) => {
+    const refusing = (fn) => async (req, res) => {
+        try { return await fn(req, res); } catch (err) { const e = asApiError(err); if (!e || e.status !== 400) throw err; return problem(res, 400, e.message); }
+    };
+    define(router, 'get', '/insiders', 'listInsiderTrades', refusing(async (req, res) => {
         const f = filterOf(req.query);
-        const rows = await people.feed({ codes: f.codes, symbol: f.symbol, minUsd: Number(req.query.min_usd) > 0 ? Number(req.query.min_usd) : f.min, before: f.before, limit: Math.min(200, Number(req.query.limit) || 50) });
-        res.json({ data: rows, next_before: rows.length ? rows[rows.length - 1].date : null });
-    });
+        const { rows, next } = await people.feedPage({ codes: f.codes, symbol: f.symbol, minUsd: Number(req.query.min_usd) > 0 ? Number(req.query.min_usd) : f.min, before: f.before,
+            cursor: cursorParam(req.query), since: timeParam(req.query, 'since'), asOf: await asOfParam(req.query, ctx.store), limit: Math.min(200, Number(req.query.limit) || 50) });
+        res.json({ data: rows, next, next_before: rows.length ? sortDay(rows[rows.length - 1]) : null });
+    }));
     define(router, 'get', '/news', 'listNews', async (req, res) => {
         res.json({ data: ctx.news ? await ctx.news.recent({ limit: Math.min(200, Number(req.query.limit) || 50) }) : [] });
     });
-    define(router, 'get', '/signals', 'listSignals', async (req, res) => {
+    define(router, 'get', '/signals', 'listSignals', refusing(async (req, res) => {
         const kinds = String(req.query.kind || '').split(',').filter((k) => KINDS.includes(k));
-        res.json({ data: await people.recentSignals({ kinds, before: DAY_RE.test(String(req.query.before || '')) ? req.query.before : null, limit: Math.min(200, Number(req.query.limit) || 50) }) });
-    });
+        const { list, next } = await people.signalPage({ kinds, before: DAY_RE.test(String(req.query.before || '')) ? req.query.before : null, cursor: cursorParam(req.query), since: timeParam(req.query, 'since'),
+            asOf: await asOfParam(req.query, ctx.store), limit: Math.min(200, Number(req.query.limit) || 50) });
+        res.json({ data: list, next });
+    }));
     return router;
 }
 

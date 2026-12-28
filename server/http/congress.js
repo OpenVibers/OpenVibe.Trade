@@ -5,6 +5,8 @@
  *   GET /api/v1/congress/trades (?side, ?chamber, ?symbol, ?member, ?sort=traded|filed, ?limit, ?offset, ?before=YYYY-MM-DD, ?cursor=)
  *       `next` is the cursor of the page after (null at the end): every row once, also when new ones arrive between pages.
  *       before= is the day the sort is by (traded_on, or filed with sort=filed): only rows before it.
+ *       as_of=<ISO time>: only trades from reports read by then, as they read then (http/as-of.js), with first_seen_at
+ *       and changed_since.
  *   GET /api/v1/congress/members (?days, ?chamber), /api/v1/congress/members/:id, /api/v1/congress/popular (?days)
  *   GET /api/v1/congress/late (?days)   members who reported trades more than 45 days after making them
  * Information only (ADR-025).
@@ -17,6 +19,8 @@ const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
 const { FEEDS, trail, profilePage } = require('../render/page-meta');
 const { readCursor } = require('../domain/congress');
+const { asOfParam } = require('./as-of');
+const { asApiError } = require('./errors');
 
 const PER_PAGE = 50;
 const sideOf = (v) => (v === 'P' || v === 'S' ? v : '');
@@ -90,8 +94,10 @@ function createCongressApi(ctx) {
         if (before != null && !realDay(before)) return problem(res, 400, 'before is a day, like 2026-11-01');
         const cursor = req.query.cursor == null ? null : readCursor(String(req.query.cursor), sort);
         if (req.query.cursor != null && !cursor) return problem(res, 400, `cursor is not one this list gave out for sort=${sort}: start again without it, or pass the "next" of the page before`);
+        let asOf;
+        try { asOf = await asOfParam(req.query, ctx.store); } catch (err) { const e = asApiError(err); if (!e || e.status !== 400) throw err; return problem(res, 400, e.message); }
         res.set('Cache-Control', 'public, max-age=300');
-        const page = await congress.page({ side: sideOf(req.query.side), chamber: chamberOf(req.query.chamber), symbol, member, sort, before, cursor,
+        const page = await congress.page({ side: sideOf(req.query.side), chamber: chamberOf(req.query.chamber), symbol, member, sort, before, cursor, asOf,
             limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200), offset: Math.max(parseInt(req.query.offset, 10) || 0, 0) });
         res.json({ data: page.data, next: page.next });
     });

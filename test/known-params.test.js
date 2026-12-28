@@ -16,7 +16,7 @@ const at = (path) => `/api/v1${path.replace(':symbol', 'ACME').replace(':game', 
     await t.instrument({ symbol: 'ACME', name: 'Acme Corp', cik: '1234567' });
 
     await check('every public list is in the table, as the routes read them', async () => {
-        for (const p of ['/instruments', '/insiders', '/signals', '/congress/trades', '/congress/members', '/quotes', '/funds', '/games/:game', '/portfolios/leaderboard', '/people/movers', '/news']) {
+        for (const p of ['/instruments', '/insiders', '/signals', '/congress/trades', '/congress/members', '/quotes', '/funds', '/games/:game', '/portfolios/leaderboard', '/people/movers', '/news', '/changes']) {
             assert.ok(Object.hasOwn(LISTS, p), `${p} is listed`);
         }
         for (const p of ['/insiders', '/signals']) assert.ok(LISTS[p].includes('cursor') && LISTS[p].includes('since'), `${p} takes cursor and since`);
@@ -37,7 +37,7 @@ const at = (path) => `/api/v1${path.replace(':symbol', 'ACME').replace(':game', 
         }
         const two = (await t.get('/api/v1/insiders?symbl=ACME&sice=2026-01-01')).json();
         assert.deepStrictEqual(two.unknown, ['symbl', 'sice']);
-        assert.match(two.detail, /the parameters "symbl", "sice"\. It knows: side, min, min_usd, symbol, before, limit, cursor, since\./);
+        assert.match(two.detail, /the parameters "symbl", "sice"\. It knows: side, min, min_usd, symbol, before, limit, cursor, since, as_of\./);
         assert.match((await t.get('/api/v1/funds?x=1')).json().detail, /It takes no parameters\./);
     });
 

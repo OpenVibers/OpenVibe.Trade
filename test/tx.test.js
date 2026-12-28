@@ -4,21 +4,26 @@
  * only what the inner transaction wrote and the outer one still commits the rest — while a throw in
  * the outer transaction rolls everything back. Trade relies on this (a domain call wrapped in an
  * inner tx must not undo the caller's own writes). Pinned here with plain key/value rows in
- * trade_sync_state; no production behaviour is exercised beyond the transactions themselves.
+ * trade_sync_state; no production behaviour is exercised beyond the transactions themselves. Rows a migration
+ * seeded there before the test (0026's versions.since) are not the transactions' writes: state() leaves them out.
  */
 const assert = require('assert');
 const { boot, check, done } = require('./helpers/boot');
 
 const mark = (store, name, value) => store.db.prepare('INSERT INTO trade_sync_state (name, cursor) VALUES (?, ?)').run(name, value);
 
+const all = async (t) => (await t.ctx.store.db.prepare('SELECT name, cursor FROM trade_sync_state ORDER BY name').all())
+    .map((r) => `${r.name}=${r.cursor}`).sort();
+let seeded = new Set();
+/** The rows the transactions under test wrote: everything but what was there at boot. */
 async function state(t) {
-    const rows = await t.ctx.store.db.prepare('SELECT name, cursor FROM trade_sync_state ORDER BY name').all();
-    return rows.map((r) => `${r.name}=${r.cursor}`).sort();
+    return (await all(t)).filter((r) => !seeded.has(r));
 }
 
 (async () => {
     const t = await boot();
     const store = t.ctx.store;
+    seeded = new Set(await all(t));
 
     try {
         await check('a transaction that throws rolls back everything it wrote', async () => {
@@ -66,6 +71,12 @@ async function state(t) {
             assert.ok(!(await state(t)).includes('gone=5'), 'the rolled-back row is gone');
             await store.tx(async () => { await mark(store, 'after-rollback', 6); });
             assert.ok((await state(t)).includes('after-rollback=6'), 'the pool connection is usable again');
+        });
+
+        await check('the rows seeded at boot are untouched by every transaction above', async () => {
+            assert.ok([...seeded].some((r) => r.startsWith('versions.since=')), 'migration 0026 seeds versions.since');
+            const now = await all(t);
+            assert.deepStrictEqual([...seeded].filter((r) => !now.includes(r)), [], 'no seeded row changed or vanished');
         });
     } finally {
         await t.close();
