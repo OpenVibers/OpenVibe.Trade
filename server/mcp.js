@@ -8,6 +8,7 @@
  */
 const mcp = require('openvibe-sdk/mcp');
 const { explained, SHAPES } = require('./http/empty-reason');
+const { nothing } = require('./domain/news-rights');
 
 const SERVER_INFO = { name: 'openvibe-trade', title: 'OpenVibe Trade', version: require('../package.json').version };
 const INSTRUCTIONS = 'Read the markets and the people moving them, from OpenVibe Trade: insiders from SEC Form 4 filings (who they are, '
@@ -49,7 +50,7 @@ const TOOLS = [
     tool('congress_members', 'Active members of Congress', 'The members of Congress (House and Senate) who reported the most trades in the last days (default 90): purchases, sales and the total range.', { days: { type: 'integer', minimum: 1, maximum: 730 }, chamber: { type: 'string', enum: ['house', 'senate'] } }),
     tool('congress_member', 'A member\'s trades', 'One member of the House or senator: every reported trade, their trades by company and their reports.', { id: { type: 'integer', minimum: 1 } }, ['id']),
     tool('portfolio_leaderboard', 'Paper portfolio leaderboard', 'Paper portfolios (paper money: nothing bought or held) their owners chose to show, by return since they started: worth, positions, since.', { limit: LIMIT(200, 50) }),
-    tool('news', 'News', 'News about the people and companies with fresh signals, as OpenVibe Exchange search found it (title, link, source, date), newest first.', { limit: LIMIT(200, 50) }),
+    tool('news', 'News', 'News about the people and companies with fresh signals, as OpenVibe Exchange search found it (title, link, source, date), newest first. Each site\'s terms decide what goes on: a row names its source and terms in rights; text is null with text_reason when only the title and link may go on (a site whose terms nobody has read yet); left_out counts the rows and texts held back.', { limit: LIMIT(200, 50) }),
 ];
 
 function createTradeMcp(ctx) {
@@ -67,7 +68,8 @@ function createTradeMcp(ctx) {
         person: async (a) => {
             const p = await ctx.people.person(a.cik);
             if (!p) return null;
-            return { ...p, rows: p.rows.slice(0, a.trades || 50), news: ctx.news ? await ctx.news.forPerson(p.id) : [] };
+            const n = ctx.news ? await ctx.news.forPerson(p.id) : nothing();
+            return { ...p, rows: p.rows.slice(0, a.trades || 50), news: n.data, news_left_out: n.left_out };
         },
         insider_trades: async (a) => ({ data: await ctx.people.feed({ codes: a.side === 'sales' ? ['S'] : a.side === 'buys' ? ['P'] : ['P', 'S'], symbol: a.symbol || null, minUsd: a.min_usd || 0, before: a.before || null, limit: a.limit || 50 }) }),
         signals: async (a) => ({ data: await ctx.people.recentSignals({ kinds: a.kind ? [a.kind] : [], before: a.before || null, limit: a.limit || 50 }) }),
@@ -76,7 +78,8 @@ function createTradeMcp(ctx) {
             const cik = await issuerOf(a);
             if (!cik) return null;
             const x = await ctx.people.issuer(cik);
-            return { ...x, news: ctx.news ? await ctx.news.forIssuer(cik) : [] };
+            const n = ctx.news ? await ctx.news.forIssuer(cik) : nothing();
+            return { ...x, news: n.data, news_left_out: n.left_out };
         },
         quotes: async (a) => {
             const kind = a.kind || 'crypto', withheld = await ctx.markets.withheld({ kind });
@@ -100,7 +103,10 @@ function createTradeMcp(ctx) {
         congress_members: async (a) => ({ days: a.days || 90, data: ctx.congress ? await ctx.congress.members({ days: a.days || 90, limit: 50, chamber: a.chamber || '' }) : [] }),
         portfolio_leaderboard: async (a) => ({ paper_money: true, data: ctx.portfolios ? await ctx.portfolios.leaderboard({ limit: a.limit || 50 }) : [] }),
         congress_member: async (a) => (ctx.congress ? ctx.congress.member(String(a.id)) : null),
-        news: async (a) => ({ data: ctx.news ? await ctx.news.recent({ limit: a.limit || 50 }) : [] }),
+        news: async (a) => {
+            const out = ctx.news ? await ctx.news.recent({ limit: a.limit || 50 }) : nothing();
+            return !out.data.length && out.left_out.rows ? explained(out, { reason: 'withheld', note: out.left_out.sources[0].why }) : out;
+        },
     };
 
     function badArgs(def, args) {

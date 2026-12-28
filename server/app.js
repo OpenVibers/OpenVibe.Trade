@@ -125,7 +125,7 @@ async function createApp(opts = {}) {
     ctx.stocks = require('./domain/stocks').createStocks({ store, stocks: ctx.stockSource, log, backfillDays: config.stocks ? config.stocks.backfillDays : 365 });
     ctx.ai = opts.ai || require('./clients/ai').createAi({ config, fetchImpl });
     // News (12-04): what Exchange's search finds about the people and companies with fresh signals.
-    ctx.news = require('./domain/news').createNews({ store, ai: ctx.ai, log });
+    ctx.news = require('./domain/news').createNews({ store, ai: ctx.ai, rights: ctx.rights, log });
     ctx.dossiers = require('./domain/dossiers').createDossiers({ store, ai: ctx.ai, log });
     // Funds (12-04): well-known managers' 13F portfolios and the funds holding each company.
     ctx.openfigi = opts.openfigi || require('./clients/openfigi').createOpenFigi({ config, fetchImpl });

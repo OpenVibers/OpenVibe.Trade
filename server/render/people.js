@@ -112,7 +112,7 @@ ${pf.positions.length ? html`<p class="pp-total"><strong>${usd(pf.total_usd)}</s
 <p class="muted">Only what they report to the SEC as an insider: other investments, private companies and cash are not in it.</p>` : html`<p class="empty">No priced holdings yet: their filings name no common stock with a reported price.</p>`}
 <p>Last 90 days: sold <strong>${usd(p.last_90_days.sold_usd)}</strong> · bought <strong>${usd(p.last_90_days.bought_usd)}</strong></p></section>
 <section aria-labelledby="pp-sigs"><h2 id="pp-sigs">Signals</h2>${signalList(p.signals, known)}</section>
-${p.news && p.news.length ? html`<section aria-labelledby="pp-news"><h2 id="pp-news">In the news</h2>${newsList(p.news)}</section>` : ''}
+${p.news && (p.news.length || (p.news_left_out && p.news_left_out.rows)) ? html`<section aria-labelledby="pp-news"><h2 id="pp-news">In the news</h2>${newsList(p.news, { left: p.news_left_out ? p.news_left_out.rows : 0 })}</section>` : ''}
 <section aria-labelledby="pp-hold"><h2 id="pp-hold">Everything they hold</h2>
 ${p.holdings.length ? html`<ul class="pp-holdings">${p.holdings.map((h) => html`<li>${company(h.symbol, null, known)} · ${h.security || 'security'}${h.direct === 'I' ? html` <small>(indirect${h.nature ? `: ${h.nature}` : ''})</small>` : ''}: <strong>${shares(h.shares)}</strong> <small>as of ${h.as_of}</small></li>`)}</ul>` : html`<p class="empty">No holdings reported yet.</p>`}</section>
 <section aria-labelledby="pp-tx"><h2 id="pp-tx">Every trade and grant they reported</h2>${rowsTable(p.rows, { who: false, known })}<p><a href="${personHref(p)}.json">This page as JSON</a></p></section>`;
@@ -144,17 +144,18 @@ ${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}cursor=
 ${AS_OF}`;
 }
 
-/** News items as found (title, source, date), each linking out. */
-function newsList(list, { who = false, known = null } = {}) {
-    if (!list.length) return html`<p class="empty">No news found yet.</p>`;
-    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? ` · ${n.published}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>`;
+/** News items as found (title, source, date), each linking out; `left` counts the ones their sites' terms keep off our pages. */
+function newsList(list, { who = false, known = null, left = 0 } = {}) {
+    const held = left ? html`<p class="muted">${left} more not shown: ${left === 1 ? 'its site does' : 'their sites do'} not allow it.</p>` : '';
+    if (!list.length) return html`<p class="empty">No news found yet.</p>${held}`;
+    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? ` · ${n.published}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>${held}`;
 }
 
-function newsPage({ list, known = null }) {
+function newsPage({ list, left = { rows: 0 }, known = null }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'News' }]))}
 <h1>News about the people and companies moving</h1>
 <p class="lede">What OpenVibe.Exchange's search finds about the insiders and companies with fresh signals, as the sources wrote it, newest first. ${DISCLAIMER}</p>
-${newsList(list, { who: true, known })}
+${newsList(list, { who: true, known, left: left.rows })}
 <p>As JSON: <a href="/api/v1/news">/api/v1/news</a></p>`;
 }
 
@@ -167,7 +168,7 @@ function issuerSection(x, known = null) {
 ${x.signals.length ? signalList(x.signals.slice(0, 5), known) : ''}
 ${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li><a href="${personHref(i.person)}">${i.person.name}</a> <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
 ${rowsTable(x.rows.slice(0, 10), { known })}
-${x.news && x.news.length ? html`<h3>In the news</h3>${newsList(x.news)}` : ''}</section>`;
+${x.news && (x.news.length || (x.news_left_out && x.news_left_out.rows)) ? html`<h3>In the news</h3>${newsList(x.news, { left: x.news_left_out ? x.news_left_out.rows : 0 })}` : ''}</section>`;
 }
 
 const STYLES = `

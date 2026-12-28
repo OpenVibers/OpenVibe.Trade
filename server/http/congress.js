@@ -20,6 +20,7 @@ const people = require('../render/people');
 const { readCursor } = require('../domain/congress');
 const { asOfParam } = require('./as-of');
 const { asApiError } = require('./errors');
+const { nothing } = require('../domain/news-rights');
 
 const PER_PAGE = 50;
 const sideOf = (v) => (v === 'P' || v === 'S' ? v : '');
@@ -58,15 +59,15 @@ function createCongressPages(ctx) {
         const d = await congress.member(key);
         if (!d) return json ? res.status(404).json({ type: 'about:blank', title: 'Not found', status: 404, detail: 'No such member here' }) : common.notFound(req, res, 'No member by that number has reported a trade here.');
         const canonical = views.memberHref(d.member);
-        const news = ctx.news ? await ctx.news.forMember(d.member.id, 8).catch(() => []) : [];
+        const news = async (use) => (ctx.news ? ctx.news.forMember(d.member.id, 8, use).catch(() => nothing()) : nothing());
         const dossier = ctx.dossiers ? await ctx.dossiers.latest('congress', d.member.id).catch(() => null) : null;
         res.set('Cache-Control', 'public, max-age=300');
-        if (json) return res.json({ ...d, news, dossier });
+        if (json) { const n = await news('pass_on'); return res.json({ ...d, news: n.data, news_left_out: n.left_out, dossier }); }
         if (key !== canonical.slice('/congress/'.length)) return res.redirect(301, canonical);
         common.page(req, res, {
             title: `${d.member.name}: stock trades`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
             description: `${d.member.name} (${views.seat(d.member)}): every stock trade reported under the STOCK Act, by company, with each range and report.`,
-            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news, dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
+            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news: await news('show'), dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
         });
     });
     return router;
