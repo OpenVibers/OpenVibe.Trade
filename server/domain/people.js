@@ -15,6 +15,7 @@
  */
 const { newId } = require('./helpers');
 const { parseSubmission, displayName, isEntity, tickerOf, CODES } = require('./form4');
+const { newYorkDay, ZONE } = require('./sec-time');
 const { ApiError } = require('../http/errors');
 
 const COMMON = /\b(common|ordinary|class [a-c]\b|capital stock|shares?)\b/i;
@@ -78,9 +79,10 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
             ON CONFLICT (person_id, issuer_cik) DO UPDATE SET instrument_id = COALESCE(@instrument, trade_person_roles.instrument_id), issuer_name = @iname,
                 issuer_symbol = COALESCE(@symbol, trade_person_roles.issuer_symbol), director = @director, officer = @officer, title = @title, ten_percent = @ten, other = @other, last_filed = @filed
             WHERE COALESCE(trade_person_roles.last_filed, '') <= COALESCE(@filed, '')`),
-        row: db.prepare(`INSERT INTO trade_insider_rows (accession, person_id, seq, form, filed, accepted_at, issuer_cik, instrument_id, issuer_symbol, derivative, holding, security, tx_date, code,
+        // accepted_zone marks accepted_at as read in New York time (migration 0023 corrects only the rows without it).
+        row: db.prepare(`INSERT INTO trade_insider_rows (accession, person_id, seq, form, filed, accepted_at, accepted_zone, issuer_cik, instrument_id, issuer_symbol, derivative, holding, security, tx_date, code,
                 shares, price, acquired, shares_after, direct, nature, plan_10b5_1, detail, recorded_at)
-            VALUES (@accession, @person, @seq, @form, @filed, @accepted, @issuer, @instrument, @symbol, @derivative, @holding, @security, @date, @code,
+            VALUES (@accession, @person, @seq, @form, @filed, @accepted, @zone, @issuer, @instrument, @symbol, @derivative, @holding, @security, @date, @code,
                 @shares, @price, @acquired, @after, @direct, @nature, @plan, @detail, @at)
             ON CONFLICT (accession, person_id, seq) DO NOTHING RETURNING seq`),
         holding: db.prepare(`INSERT INTO trade_person_holdings (person_id, issuer_cik, security_key, instrument_id, issuer_symbol, security, derivative, direct, nature, shares, as_of, accession, last_price, last_price_on)
@@ -144,7 +146,7 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
             const at = store.now();
             const inst = await q.instrument.get(f.issuer.cik);
             const symbol = (inst && inst.symbol) || f.issuer.symbol || null;
-            const filed = f.filed || (f.accepted_at ? new Date(f.accepted_at).toISOString().slice(0, 10) : null);
+            const filed = f.filed || (f.accepted_at ? newYorkDay(f.accepted_at) : null);
             let rows = 0;
             const touched = [];
             for (const o of f.owners) {
@@ -154,7 +156,7 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
                 await q.role.run({ person, issuer: f.issuer.cik, instrument: inst ? inst.id : null, iname: f.issuer.name, symbol, director: o.director, officer: o.officer, title: o.title,
                     ten: o.ten_percent, other: o.other ? (o.other_text || 'other') : null, filed });
                 for (const r of f.rows) {
-                    const got = await q.row.get({ accession: f.accession, person, seq: r.seq, form: f.form || '4', filed, accepted: f.accepted_at, issuer: f.issuer.cik, instrument: inst ? inst.id : null, symbol,
+                    const got = await q.row.get({ accession: f.accession, person, seq: r.seq, form: f.form || '4', filed, accepted: f.accepted_at, zone: f.accepted_at == null ? null : ZONE, issuer: f.issuer.cik, instrument: inst ? inst.id : null, symbol,
                         derivative: r.derivative, holding: r.holding, security: r.security, date: r.date || f.period || filed, code: r.code, shares: r.shares, price: r.price, acquired: r.acquired,
                         after: r.after, direct: r.direct, nature: r.nature, plan: f.plan_10b5_1, detail: JSON.stringify({ ...(r.underlying ? { underlying: r.underlying } : {}), ...(r.exercise_price != null ? { exercise_price: r.exercise_price } : {}), ...(r.expires ? { expires: r.expires } : {}) }), at });
                     if (got) rows++;

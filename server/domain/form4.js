@@ -5,12 +5,14 @@
  * it. The XML's schema is SEC's own (EDGAR Ownership XML Technical Specification), so a small, strict reader is enough:
  * elements, text, the five entities and numeric references; no attributes are needed but footnote ids.
  *
- * parseSubmission(text) → { accession, form, filed, period, issuer: { cik, name, symbol }, owners: [{ cik, name,
+ * parseSubmission(text) → { accession, form, filed, accepted_at (epoch ms; the header's New York time), period, issuer: { cik, name, symbol }, owners: [{ cik, name,
  *   director, officer, title, ten_percent, other, other_text }], plan_10b5_1, rows: [{ seq, derivative, holding,
  *   security, date, code, shares, price, acquired, after, direct, nature, underlying, exercise_price, expires }] }
  *
  * Addresses in the filing are never read: Trade keeps names, CIKs and roles only.
  */
+
+const { newYorkTime } = require('./sec-time');
 
 /** A minimal XML tree: { name, kids: [...], text, attrs }. Throws on markup it cannot read. */
 function parseXml(src) {
@@ -122,7 +124,8 @@ function parseSubmission(text) {
     return {
         accession, form: form || txt(kid(doc, 'documentType')) || null,
         filed: filedRaw ? `${filedRaw.slice(0, 4)}-${filedRaw.slice(4, 6)}-${filedRaw.slice(6, 8)}` : null,
-        accepted_at: accepted ? Date.UTC(+accepted.slice(0, 4), +accepted.slice(4, 6) - 1, +accepted.slice(6, 8), +accepted.slice(8, 10), +accepted.slice(10, 12), +accepted.slice(12, 14)) : null,
+        // New York time without a zone (sec-time.js): read as UTC it was 4 or 5 hours early until migration 0023.
+        accepted_at: accepted ? newYorkTime(accepted) : null,
         period: day(txt(kid(doc, 'periodOfReport'))),
         issuer: { cik: cik10(txt(kid(issuer, 'issuerCik'))), name: txt(kid(issuer, 'issuerName')).slice(0, 200), symbol: tickerOf(txt(kid(issuer, 'issuerTradingSymbol'))) },
         owners, plan_10b5_1: flag(txt(kid(doc, 'aff10b5One'))), rows,
