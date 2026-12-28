@@ -34,7 +34,7 @@ const LOCAL = {
     },
     '/api/v1/changes': {
         summary: 'Everything new, in the order Trade stored it: filings, insider rows, signals and Congress trades',
-        description: 'One list with a cursor: keep `next` and send it back as `after`; nothing is skipped or repeated. `wait` holds the request until something arrives. `as_of` answers what Trade knew at a moment. No prices. An empty list says why in empty_reason and empty_note.',
+        description: 'One list with a cursor: keep `next` and send it back as `after`; nothing is skipped or repeated. `wait` holds the request until something arrives. `as_of` answers what Trade knew at a moment. An 8-K whose item numbers are read after it is stored gets one new row with them, whose `corrects` names the earlier row. No prices. An empty list says why in empty_reason and empty_note.',
         example: { changes: [{ cursor: '81234.1', first_seen_at: at, published_at: '2026-12-28T14:29:51Z', kind: 'filing', symbol: 'AAPL', cik: '0000320193', ...filing, corrects: null }], next: '81234.1' },
     },
     '/api/v1/documents': {
