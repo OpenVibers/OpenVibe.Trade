@@ -1,7 +1,8 @@
 'use strict';
 /**
  * Day files for back-testing (12-28; http/archive.js): for each kind of /api/v1/changes (filing, insider, signal,
- * congress) and each finished UTC day, one gzipped NDJSON file of what Trade had by the end of that day, and an index.
+ * congress), news, releases and documents, and each finished UTC day, one gzipped NDJSON file of what Trade had by the
+ * end of that day, and an index.
  *
  *   <data folder>/<kind>/<YYYY-MM-DD>.ndjson.gz   one line per row, in the order first seen (first_seen_at, then the
  *                                                  /changes order): the /changes fields and stored_at
@@ -13,6 +14,15 @@
  * row's cursor, which is in an earlier file). Rows whose source's terms do not let Trade pass them on (data-rights, as
  * every public answer asks) are left out and counted. A file is written once, to a temporary name, synced and renamed;
  * it never changes after.
+ *
+ * News, releases and documents (migrations/0029_day_rows.sql) are read from trade_day_rows, where each row and revision
+ * is kept as it read when stored: first_seen_at is when Trade first had it (a news result when found, a document or a
+ * release snapshot when stored). A line has the row, text_url (where its text is) and text (what Trade holds of it: a
+ * news snippet, a release's parsed snapshot) only when its JSON is under 64 KB; a larger one says text_left_out. Each kind
+ * asks its own source's terms: a news result its site's (data-rights by host: a site nobody has read the terms of is
+ * withheld), a release its agency's (store and pass_on), a document its source's. Each of them goes on from its own
+ * first day: news from its first row (every one was copied), documents and releases from the first whole day after the
+ * table began (day_rows.since); the index says it (kinds.<kind>.from).
  *
  * A day is finished when it has ended and every transaction that could still add a row to it has ended (the fence: the
  * next transaction id when the day was seen to be over; once the oldest running one is past it, nothing older runs).
@@ -29,8 +39,15 @@ const { once } = require('events');
 const { pipeline } = require('stream/promises');
 const { KINDS } = require('./changes');
 
+/** The kinds kept in trade_day_rows; all: every kind with day files. */
+const LOGGED = ['news', 'release', 'document'];
+const ALL = [...KINDS, ...LOGGED];
+const TEXT_MAX = 64 * 1024;
+const TIMES = ['published_at', 'retrieved_at', 'found_at'];
+
 const DAY = 86_400_000;
 const PAGE = 500;
+const LOG_PAGE = 100;
 const DAY_RE = /^\d{4}-\d\d-\d\d$/;
 const iso = (ms) => (ms == null ? null : new Date(Number(ms)).toISOString().replace(/\.\d{3}Z$/, 'Z'));
 const startOf = (day) => Date.parse(`${day}T00:00:00Z`);
@@ -43,6 +60,13 @@ function rightsId(source) {
     if (s === 'house-clerk' || s === 'senate-efd') return 'congress-disclosures';
     if (s === 'sec-ownership' || s === 'openvibe-signals' || s.startsWith('sec-')) return 'sec-edgar';
     return s;
+}
+
+/** The data-rights id of a news site: the entry that names its host (www. or not), else the host itself (no entry: no). */
+function siteRightsId(rights, host) {
+    const h = String(host || '').toLowerCase();
+    const hit = Object.entries(rights.SOURCES || {}).find(([, s]) => (s.hosts || []).some((x) => x === h || x === `www.${h}`));
+    return hit ? hit[0] : h;
 }
 
 function createArchive({ store, changes, rights, config = {}, keepDays = 90, log = console }) {
@@ -61,6 +85,33 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
               AND GREATEST(first_seen_at, stored_at) >= @a::bigint AND GREATEST(first_seen_at, stored_at) < @b::bigint
               AND (first_seen_at, tx, id) > (@fs::bigint, @tx::bigint, @id::bigint)
             ORDER BY first_seen_at, tx, id LIMIT ${PAGE}`),
+        // The same for trade_day_rows; a text of 64 KB or more is not read (bounded memory), only measured.
+        // row and text as JSON text, parsed here once (a driver may or may not parse jsonb itself).
+        logged: db.prepare(`SELECT tx, id, kind, ref, rev, first_seen_at, stored_at, source, row::text AS row, text_url, corrects, retracted_at,
+                CASE WHEN octet_length(text::text) < ${TEXT_MAX} THEN text::text END AS text, octet_length(text::text) AS text_bytes
+            FROM trade_day_rows WHERE kind = @kind AND stored_at >= @lo::bigint AND stored_at < @b::bigint
+              AND GREATEST(first_seen_at, stored_at) >= @a::bigint AND GREATEST(first_seen_at, stored_at) < @b::bigint
+              AND (first_seen_at, tx, id) > (@fs::bigint, @tx::bigint, @id::bigint)
+            ORDER BY first_seen_at, tx, id LIMIT ${LOG_PAGE}`),
+        since: db.prepare("SELECT cursor FROM trade_sync_state WHERE name = 'day_rows.since'"),
+        copied: db.prepare('SELECT min(stored_at) AS at FROM trade_day_rows WHERE kind = ? AND stored_at < ?'),
+    };
+    const MAY = {
+        news: (s) => rights.may(siteRightsId(rights, s), 'pass_on') === true,
+        release: (s) => rights.may(s, 'store') === true && rights.may(s, 'pass_on') === true,
+        document: (s) => rights.may(rightsId(s), 'pass_on') === true,
+    };
+    const decode = (v) => (v == null ? null : JSON.parse(v));
+    function loggedLine(r) {
+        const row = decode(r.row);
+        for (const k of TIMES) if (typeof row[k] === 'number' || /^\d+$/.test(row[k] || '')) row[k] = iso(row[k]);
+        const big = r.text == null && r.text_bytes != null;
+        return { cursor: `${r.tx}.${r.id}`, first_seen_at: iso(r.first_seen_at), kind: r.kind, ref: r.ref, rev: Number(r.rev), source: r.source, corrects: r.corrects,
+            row, text_url: r.text_url, text: big ? null : decode(r.text), ...(big ? { text_left_out: `${r.text_bytes} bytes, 64 KB or more: read it at text_url` } : {}), stored_at: iso(r.stored_at) };
+    }
+    const READ = {
+        changes: { q: () => q.rows, ok: (r) => rights.may(rightsId(r.source), 'pass_on'), line: (r) => ({ ...changes.row(r), stored_at: iso(r.stored_at) }), page: PAGE },
+        logged: { q: () => q.logged, ok: (r) => MAY[r.kind](r.source), line: loggedLine, page: LOG_PAGE },
     };
     const indexFile = () => (dir ? path.join(dir, 'index.json') : null);
     const fileOf = (kind, day) => path.join(dir, kind, `${day}.ndjson.gz`);
@@ -72,8 +123,9 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
         if (idx) return idx;
         try { idx = JSON.parse(await fsp.readFile(indexFile(), 'utf8')); } catch (err) {
             if (err.code !== 'ENOENT') throw err;
-            idx = { format: 1, file: '/api/v1/archive/<kind>/<YYYY-MM-DD>.ndjson.gz', begins: null, through: null, stopped: null, days: [] };
+            idx = { format: 1, file: '/api/v1/archive/<kind>/<YYYY-MM-DD>.ndjson.gz', begins: null, through: null, stopped: null, kinds: {}, days: [] };
         }
+        idx.kinds = idx.kinds || {};
         return idx;
     }
     async function writeAtomic(file, text) {
@@ -88,19 +140,20 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
     async function scan(kind, day, write) {
         const a = startOf(day);
         const s = { kind, day, rows: 0, bytes: 0, sha256: null, first: null, last: null, withheld: 0, removed: 0 };
+        const read = READ[LOGGED.includes(kind) ? 'logged' : 'changes'];
         let at = { fs: -1, tx: -1, id: -1 };
         for (;;) {
-            const page = await q.rows.all({ kind, lo: a - DAY, a, b: a + DAY, fs: at.fs, tx: at.tx, id: at.id });
+            const page = await read.q().all({ kind, lo: a - DAY, a, b: a + DAY, fs: at.fs, tx: at.tx, id: at.id });
             for (const r of page) {
                 if (r.retracted_at != null) { s.removed++; continue; }
-                if (!rights.may(rightsId(r.source), 'pass_on')) { s.withheld++; continue; }
-                const line = { ...changes.row(r), stored_at: iso(r.stored_at) };
+                if (!read.ok(r)) { s.withheld++; continue; }
+                const line = read.line(r);
                 await write(`${JSON.stringify(line)}\n`);
                 s.rows++;
                 s.first = s.first || line.first_seen_at;
                 s.last = line.first_seen_at;
             }
-            if (page.length < PAGE) return s;
+            if (page.length < read.page) return s;
             const l = page[page.length - 1];
             at = { fs: Number(l.first_seen_at), tx: Number(l.tx), id: Number(l.id) };
         }
@@ -169,22 +222,38 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
             const cut = purge ? Number(purge.last_ok_at) - keepDays * DAY : -Infinity;
             if (!idx.begins) {
                 const o = await q.oldest.get();
-                if (!o || o.at == null) return { written };
-                idx.begins = dayOf(Math.max(Number(o.at), cut + 2 * DAY));
+                if (o && o.at != null) idx.begins = dayOf(Math.max(Number(o.at), cut + 2 * DAY));
             }
-            for (let day = idx.through ? next(idx.through) : idx.begins; by != null && written < max && startOf(day) + DAY <= by; day = next(day)) {
+            // News, releases, documents: from their first row copied from before the table began, else the first whole day after.
+            const since = await q.since.get();
+            for (const kind of LOGGED) {
+                const k = idx.kinds[kind] || (idx.kinds[kind] = { from: null, through: null });
+                if (k.from || !since) continue;
+                const o = await q.copied.get(kind, Number(since.cursor));
+                k.from = o && o.at != null ? dayOf(Number(o.at)) : dayOf(Number(since.cursor) + DAY - 1);
+                await save();
+            }
+            // The /changes kinds go on together (begins, through), each other kind on its own; the one furthest behind first.
+            const groups = [{ kinds: KINDS, at: idx, from: 'begins' }, ...LOGGED.map((kind) => ({ kinds: [kind], at: idx.kinds[kind], from: 'from' }))];
+            for (;;) {
+                let g = null, day = null;
+                for (const x of groups) {
+                    const d = x.at.through ? next(x.at.through) : x.at[x.from];
+                    if (d && by != null && startOf(d) + DAY <= by && (!day || d < day)) { g = x; day = d; }
+                }
+                if (!g || written >= max) break;
                 const why = await short();
                 if (why) {
                     if (!idx.stopped || idx.stopped.reason !== why) { idx.stopped = { at: iso(now == null ? Date.now() : now), day, reason: why }; await save(); log.warn(`[Trade] day files stopped: ${why}`); }
                     return { written, stopped: why };
                 }
-                for (const kind of KINDS) {
+                for (const kind of g.kinds) {
                     if (idx.days.some((e) => e.kind === kind && e.day === day)) continue;
                     // A day whose rows were purged before it was written (the job was off for longer than they are kept): a gap, said as one.
-                    idx.days.push(startOf(day) - DAY < cut ? { kind, day, rows: null, missing: 'purged before it was written' } : await writeDay(kind, day));
+                    idx.days.push(KINDS.includes(kind) && startOf(day) - DAY < cut ? { kind, day, rows: null, missing: 'purged before it was written' } : await writeDay(kind, day));
                     await save();
                 }
-                idx.through = day;
+                g.at.through = day;
                 idx.stopped = null;
                 await save();
                 written++;
@@ -201,7 +270,7 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
 
     /** The index entry of a written day file, or null. */
     async function entry(kind, day) {
-        if (!dir || !KINDS.includes(kind) || !DAY_RE.test(day)) return null;
+        if (!dir || !ALL.includes(kind) || !DAY_RE.test(day)) return null;
         await load();
         return idx.days.find((e) => e.kind === kind && e.day === day) || null;
     }
@@ -209,4 +278,4 @@ function createArchive({ store, changes, rights, config = {}, keepDays = 90, log
     return { tick, entry, fileOf, indexFile, enabled: Boolean(config.enabled && dir) };
 }
 
-module.exports = { createArchive, rightsId };
+module.exports = { createArchive, rightsId, siteRightsId, KINDS: ALL };

@@ -58,7 +58,9 @@ const ABOUT = Object.freeze({
     cursor: 'The "next" of the page before: go on where it ended.',
     since: 'Only rows first seen at or after this ISO time (with its zone).',
     as_of: 'What Trade knew at this ISO time (at least a minute past): only rows first seen by then, as they read then.',
-    kind: 'Which kind (quotes: crypto, commodity or equity; signals: one or more signal kinds, comma-separated).',
+    // The day file's path parameter (/archive/:kind/:file, with kind above); openapi.js describes it from here.
+    file: 'A finished UTC day as <YYYY-MM-DD>.ndjson.gz.',
+    kind: 'Which kind (quotes: crypto, commodity or equity; signals: one or more signal kinds, comma-separated; day files: filing, insider, signal, congress, news, release or document).',
     sort: 'The order of the rows.',
     range: 'How far back: 1d, 7d, 30d, 1y or all.',
     chamber: 'house or senate.',

@@ -25,7 +25,7 @@ const DISCLAIMER = 'From SEC filings as filed. Information only; not investment 
 // What was known at a moment (http/as-of.js): for testing an idea on the past without hindsight.
 const AS_OF = raw('<p>To test an idea on the past: the lists as they stood at a moment, with <code>as_of=</code> on '
     + '<a href="/api/v1/insiders?as_of=2026-12-01T00:00:00Z">/api/v1/insiders</a> and <a href="/api/v1/signals?as_of=2026-12-01T00:00:00Z">/api/v1/signals</a>. '
-    + 'Or each finished day in one file: <a href="/api/v1/archive/index.json">the day files</a>.</p>');
+    + 'Or each finished day in one file, with news, releases and documents too: <a href="/api/v1/archive/index.json">the day files</a>.</p>');
 
 function roleWords(r) {
     const parts = [];
