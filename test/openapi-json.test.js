@@ -59,9 +59,15 @@ function getRoutes(app) {
         for (const p of Object.keys(LOCAL)) {
             const op = doc.paths[p].get;
             assert.strictEqual(op['x-openvibe-described-by'], 'OpenVibe.Trade', `${p} is marked as Trade's own`);
-            const example = op.responses[200].content['application/json'].example;
+            const content = op.responses[200].content;
+            // A file (the day files) has no JSON answer: its body is bytes, and its example is the rows of its lines.
+            const example = content['application/json'] ? content['application/json'].example : content[LOCAL[p].type]['x-openvibe-lines-example'];
             assert.ok(example && Object.values(example).some((v) => Array.isArray(v) && v.length), `${p} has an example answer with rows`);
         }
+        const day = doc.paths['/api/v1/archive/{kind}/{file}'].get;
+        assert.deepStrictEqual(Object.keys(day.responses[200].content), ['application/gzip'], 'a day file is gzip');
+        assert.deepStrictEqual(day.parameters.filter((x) => x.in === 'path').map((x) => x.name), ['kind', 'file'], 'its path parameters are named');
+        assert.match(day.description, /curl -s https:\/\/openvibe\.trade\/api\/v1\/archive\/filing\/\d{4}-\d\d-\d\d\.ndjson\.gz \| gunzip/, 'one line reads a day');
         for (const [p, item] of Object.entries(contract.paths)) if (item.get && doc.paths[p] && doc.paths[p].get) assert.strictEqual(doc.paths[p].get.operationId, item.get.operationId, `${p}: the contract's operation`);
     });
 
@@ -97,7 +103,7 @@ function getRoutes(app) {
     await check('the answers name the empty-list fields', async () => {
         assert.ok(doc.components.schemas['common.empty-reason.v1']);
         assert.match(JSON.stringify(doc.paths['/api/v1/insiders'].get.responses), /trade\.public-read-result\.v1/);
-        for (const p of Object.keys(LOCAL)) assert.match(JSON.stringify(doc.paths[p].get.responses), /common\.empty-reason\.v1/);
+        for (const p of Object.keys(LOCAL).filter((x) => !LOCAL[x].type)) assert.match(JSON.stringify(doc.paths[p].get.responses), /common\.empty-reason\.v1/);
         const r = await t.get('/openapi.json');
         assert.strictEqual(r.headers.get('access-control-allow-origin'), '*');
     });
