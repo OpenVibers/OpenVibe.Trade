@@ -32,6 +32,7 @@ table.data td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 tr.is-stale td, tr.is-stale th { background: rgba(245, 158, 11, .07); }
 .docs { list-style: none; padding: 0; }
 .docs li { padding: 8px 0; border-bottom: 1px solid var(--border, #1f2d47); }
+.doc-item-notes { display: block; margin: 4px 0; color: var(--text-secondary); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere; }
 .docs li:target, tr:target { outline: 2px solid var(--accent, #3b82f6); }
 .briefs { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .briefs li { padding: 12px 14px; border: 1px solid var(--border, #1f2d47); border-radius: 12px; background: var(--bg-card, #131c2e); }

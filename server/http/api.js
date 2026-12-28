@@ -11,6 +11,7 @@
  *   GET    /instruments/:symbol                            the instrument page's data (as /i/:symbol.json)
  *   GET    /instruments/:symbol/observations?metric&before&limit   history, each with freshness
  *   GET    /instruments/:symbol/documents?limit&offset
+ *   GET    /documents?form&item&limit&cursor              public SEC filings by first seen
  *   GET    /sources                                        freshness of every source
  * Capabilities:
  *   GET    /instruments/resolve?q=&kind=                   trade.instrument.resolve
@@ -171,6 +172,11 @@ function createApi(ctx) {
     define(router, 'get', '/instruments/:symbol/documents', 'getDocuments', run(async (req) => {
         const i = await mustInstrument(req);
         return { instrument: reading.instrumentDto(i), total: await documents.count(i), documents: (await documents.forInstrument(i, paging(req))).map(documents.dto) };
+    }));
+
+    define(router, 'get', '/documents', 'getPublicDocuments', run(async (req) => {
+        return await documents.publicPage({ form: req.query.form ?? null, item: req.query.item ?? null,
+            cursor: req.query.cursor ?? null, limit: paging(req).limit });
     }));
 
     // ── Observations (first-party feeds) ────────────────────
