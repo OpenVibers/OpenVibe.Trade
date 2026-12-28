@@ -240,6 +240,18 @@ Trade shows only what a source stated:
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
   shown on their page. `TRADE_CONGRESS=off` stops it.
+- **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0023`):
+  `GET /api/v1/changes?after=<cursor>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25`.
+  Filings, insider rows, signals and Congress trades in the order Trade stored them, each with `cursor`,
+  `first_seen_at`, `published_at`, `kind`, `symbol`, `cik`, `form`, `items`, `title`, `url`, `source`, `corrects`; no
+  price. Triggers write `trade_changes` in the same transaction as each row, with that transaction's id; the list is
+  read in (transaction, row) order and only below the oldest transaction still running, so a cursor never skips a row
+  that commits late. A long write transaction anywhere on the server delays the list, never loses from it. Without
+  `after`: the newest rows and the cursor to go on from; a malformed or unknown cursor answers 400, one older than the
+  90 days kept answers 410 with `history_begins`. `wait` (up to 25 s) answers the moment a row arrives: one check a
+  second per process while anyone waits, at most `TRADE_CHANGES_WAITING` (500) waiting and
+  `TRADE_CHANGES_WAITING_PER_ADDRESS` (4) from one address, past that an ordinary answer at once. With `wait` an answer
+  is `no-store`; without it `public, max-age=5` with an ETag. The migration filled the last 14 days.
 
 ### Routes (server-rendered, useful without JavaScript)
 

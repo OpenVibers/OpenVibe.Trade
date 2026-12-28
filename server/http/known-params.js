@@ -32,6 +32,7 @@ const LISTS = Object.freeze({
     '/congress/late': ['days'],
     '/congress/popular': ['days'],
     '/portfolios/leaderboard': ['limit'],
+    '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait'],
 });
 
 const PASS = new Set(['_', 'fbclid', 'gclid', 'ref']);
