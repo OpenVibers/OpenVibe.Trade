@@ -74,10 +74,12 @@ function createPeoplePages(ctx) {
         if (ctx.dossiers) p.dossier = await ctx.dossiers.latest('person', p.id).catch(() => null);
         if (json) { pub(res); return res.json(p); }
         if (key !== canonical.slice(3)) return res.redirect(301, canonical);
-        if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
-        pub(res);
         const decision = listing(canonical, 300);
         const here = urls.abs(canonical);
+        // Asked for now, alongside the news and the page's own reads, so a slow Network adds no wait of its own.
+        const elsewhereHtml = elsewhere(ctx, { q: p.name, decision, here }).catch(() => '');
+        if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
+        pub(res);
         common.page(req, res, {
             title: `${p.name}: stocks, trades and holdings`, canonical: here, decision,
             description: `${p.name}${p.roles[0] ? `, ${p.roles[0].title || (p.roles[0].director ? 'director' : 'insider')} of ${p.roles[0].issuer}` : ''}: holdings, every trade reported to the SEC, and their portfolio from the filings.`,
@@ -86,7 +88,7 @@ function createPeoplePages(ctx) {
             jsonLd: [profilePage({ name: p.name, url: here, identifier: `SEC CIK ${p.cik}`, entity: p.kind === 'entity' }),
                 trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }], urls.abs, here)].filter(Boolean),
             inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) })
-                + await elsewhere(ctx, { q: p.name, decision, here }),
+                + await elsewhereHtml,
         });
     });
 

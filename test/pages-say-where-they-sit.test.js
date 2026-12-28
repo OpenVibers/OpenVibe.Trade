@@ -125,6 +125,68 @@ const PERSON = '/p/1111111-anthony-e-stark';
         }
     });
 
+    // The relatives are asked for alongside the page's own reads, not after them: the Search Fabric's answer is held until
+    // one of the page's first reads (a company's insiders, a person's news) has started, and that read must find the
+    // question already asked. Like a real fetch, the stand-in gives up when the page stops waiting (the 800 ms cap).
+    const held = () => {
+        let open = false; let release; const gate = new Promise((r) => { release = r; });
+        const fetch = async (url, { signal } = {}) => {
+            fetch.asked.push(url);
+            if (!open) await new Promise((resolve, reject) => { gate.then(resolve); if (signal) signal.addEventListener('abort', () => reject(new Error('aborted'))); });
+            return { ok: true, json: async () => ({ results: ROWS }) };
+        };
+        fetch.asked = [];
+        return { fetch, open() { open = true; release(); } };
+    };
+    const during = (obj, name, gate, seen) => {
+        const real = obj[name];
+        obj[name] = async (...a) => { seen.push(gate.fetch.asked.length); gate.open(); return real.apply(obj, a); };
+        return () => { obj[name] = real; };
+    };
+
+    await check("an instrument page asks for its relatives while it reads its own data, not after", async () => {
+        // Five records and a current price, so the page is indexed and asks for its relatives (a page kept out
+        // of the index asks nothing).
+        const beta = await t.instrument({ symbol: 'BETA', name: 'BETA BOOSTERS INC', cik: '88888', exchange: 'NYSE' });
+        for (const [metric, value, period] of [['revenue', '100', '3 months to 2026-06-27'], ['net_income', '12', '3 months to 2026-06-27'], ['price.close', '50.00', null], ['eps', '1.20', '3 months to 2026-06-27'], ['assets', '900', '3 months to 2026-06-27']]) {
+            await t.observe(beta, { metric, value, ...(period ? { period } : {}), source_ref: 'beta-' + metric, observed_at: t.iso(t.T0 - 60e3), retrieved_at: t.iso(t.T0) });
+        }
+        const gate = held(); const seen = [];
+        t.ctx.relatedFetch = gate.fetch;
+        const undo = during(t.ctx.people, 'issuer', gate, seen);
+        try {
+            const page = await t.get('/i/BETA');
+            assert.strictEqual(page.status, 200);
+            assert.deepStrictEqual(seen, [1], 'the relatives were already being asked for when the page read its insiders');
+            assert.ok(relatives(page.text), 'and their links are in the HTML');
+        } finally { undo(); }
+    });
+
+    await check("a person's page asks for its relatives while it reads its own data, not after", async () => {
+        const CFO = { cik: '0002222222', name: 'POTTS VIRGINIA' };
+        await t.ctx.people.record(filing('0000000001-26-000002', CFO, ACME, [{ code: 'S', date: today, shares: 1000, price: 50, after: 9000 }], { title: 'CFO' }));
+        const gate = held(); const seen = [];
+        t.ctx.relatedFetch = gate.fetch;
+        const undo = during(t.ctx.news, 'forPerson', gate, seen);
+        try {
+            const page = await t.get('/p/2222222-virginia-potts');
+            assert.strictEqual(page.status, 200, page.text.slice(0, 300));
+            assert.deepStrictEqual(seen, [1], 'the relatives were already being asked for when the page read the news');
+            assert.ok(relatives(page.text), 'and their links are in the HTML');
+        } finally { undo(); }
+    });
+
+    await check('/instruments decides how it is indexed once', async () => {
+        const seo = require('openvibe-publishing/seo');
+        const real = seo.evaluate; let n = 0;
+        seo.evaluate = (input, ...rest) => { if (input && input.canonicalUrl === BASE + '/instruments') n++; return real.call(seo, input, ...rest); };
+        try {
+            const page = await t.get('/instruments');
+            assert.strictEqual(page.status, 200);
+            assert.strictEqual(n, 1);
+        } finally { seo.evaluate = real; }
+    });
+
     await t.close();
     done();
 })().catch((e) => { console.error(e); process.exit(1); });

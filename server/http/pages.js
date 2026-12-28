@@ -144,11 +144,12 @@ function createPages(ctx) {
         if (pager.outOfRange && first.total) return common.notFound(req, res);
         const page = await instruments.page({ limit: pager.limit, offset: pager.offset });
         const path = pageNo === 1 ? '/instruments' : `/instruments?page=${pageNo}`;
+        const decision = listing(path);
         common.page(req, res, {
-            title: pageNo === 1 ? 'Companies and currencies' : `Companies and currencies, page ${pageNo}`, canonical: urls.abs(path), decision: listing(path),
+            title: pageNo === 1 ? 'Companies and currencies' : `Companies and currencies, page ${pageNo}`, canonical: urls.abs(path), decision,
             description: 'US-listed companies from the SEC\'s list and euro reference currencies, the newest filing or figure first, each with its source and time.',
             feeds: FEEDS, styles: ['kit.css'],
-            jsonLd: [trail(listing(path), [{ name: 'Trade', url: '/' }, { name: 'Companies and currencies' }], urls.abs, urls.abs(path))].filter(Boolean),
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Companies and currencies' }], urls.abs, urls.abs(path))].filter(Boolean),
             body: views.instrumentsPage({ page, urls, pager, ...await headlines(page.instruments, ctx.store.now()) }),
         });
     });
@@ -233,6 +234,9 @@ function createPages(ctx) {
             const { decision: _d, ...out } = data;
             return res.json(out);
         }
+        // What else OpenVibe has on this company or currency, in the HTML the server sends (openvibe-shared/related):
+        // asked for now, alongside the page's own reads, so a slow Network adds no wait of its own.
+        const elsewhereHtml = elsewhere(ctx, { q: `${instrument.name} ${instrument.symbol}`, decision, here: urls.instrument(instrument) }).catch(() => '');
         const viewer = req.viewer;
         const signedIn = viewer.kind === 'user' && viewer.subject;
         const insiders = instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null;
@@ -249,8 +253,6 @@ function createPages(ctx) {
             try { points = await ctx.markets.history(instrument.id, range); } catch (e) { return unread(e); }
             return { quote, range, keepMs: ctx.rights.keepMs(quote.source), symbol: instrument.symbol, archived, points };
         })();
-        // What else OpenVibe has on this company or currency, in the HTML the server sends (openvibe-shared/related).
-        const elsewhereHtml = await elsewhere(ctx, { q: `${instrument.name} ${instrument.symbol}`, decision, here: urls.instrument(instrument) });
         common.page(req, res, {
             title: `${instrument.symbol} — ${instrument.name}`,
             description: `${instrument.name} (${instrument.symbol}): observations with their observation times and sources, filings and source freshness. Information only.`,
@@ -274,7 +276,7 @@ function createPages(ctx) {
                 price,
                 briefs: { canAsk: ctx.briefs.enabled && Boolean(instrument.cik || data.observations.length || total) },
                 viewer, watchlists: signedIn ? await watchlists.forOwner(viewer.subject) : [], csrf: common.csrf(req), loginHref: common.loginHref(req), limits: config.limits,
-            }) + elsewhereHtml,
+            }) + await elsewhereHtml,
         });
     });
 
