@@ -83,6 +83,8 @@ async function boot(opts = {}) {
 
     const t = {
         network, sources, clock, editor, alice, bob, get, events, T0,
+        /** The test database: on PostgreSQL its directUrl is the schema owner (ANALYZE, DDL); the app's role is DML only. */
+        testdb,
         csrf: (user) => require('../../server/auth/forms').csrfToken({ formSecret: env.TRADE_FORM_SECRET }, user),
         iso: (ms) => new Date(ms).toISOString(),
         async instrument(input) { return await t.ctx.instruments.create({ kind: 'equity', ...input }, editor.subject); },

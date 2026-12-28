@@ -63,6 +63,12 @@ const flag = (v) => v === '1' || /^true$/i.test(v);
 const num = (v) => { const s = String(v || '').replace(/,/g, '').trim(); if (!s) return null; const n = Number(s); return Number.isFinite(n) ? n : null; };
 const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? v.slice(0, 10) : null);
 const cik10 = (v) => { const d = String(v || '').replace(/\D/g, ''); return d ? d.padStart(10, '0') : null; };
+// What filers type into the ticker box when the issuer has none (NONE, N/A, NULL, '-', …) is not a ticker: null.
+const NO_TICKER = new Set(['NONE', 'NA', 'NULL', 'NIL', 'NAN', 'TBD', 'TBA', 'UNKNOWN', 'NOTAPPLICABLE', 'NOTICKER', 'NOSYMBOL', 'NOTLISTED', 'UNLISTED', 'NOTRADED', 'PRIVATE']);
+const tickerOf = (v) => {
+    const t = String(v == null ? '' : v).trim().toUpperCase();
+    return /^[A-Z][A-Z0-9.\-]{0,9}$/.test(t) && !NO_TICKER.has(t.replace(/[^A-Z]/g, '')) ? t : null;
+};
 
 function rowOf(n, { derivative, holding, seq }) {
     const coding = kid(n, 'transactionCoding');
@@ -121,7 +127,7 @@ function parseSubmission(text) {
         // New York time without a zone (sec-time.js): read as UTC it was 4 or 5 hours early until migration 0023.
         accepted_at: accepted ? newYorkTime(accepted) : null,
         period: day(txt(kid(doc, 'periodOfReport'))),
-        issuer: { cik: cik10(txt(kid(issuer, 'issuerCik'))), name: txt(kid(issuer, 'issuerName')).slice(0, 200), symbol: txt(kid(issuer, 'issuerTradingSymbol')).toUpperCase().slice(0, 20) || null },
+        issuer: { cik: cik10(txt(kid(issuer, 'issuerCik'))), name: txt(kid(issuer, 'issuerName')).slice(0, 200), symbol: tickerOf(txt(kid(issuer, 'issuerTradingSymbol'))) },
         owners, plan_10b5_1: flag(txt(kid(doc, 'aff10b5One'))), rows,
     };
 }
@@ -149,4 +155,4 @@ function displayName(raw) {
 function cap(w) { return String(w).toLowerCase().replace(/(^|[-'])([a-z])/g, (m, a, b) => a + b.toUpperCase()).replace(/^Mc([a-z])/, (m, c) => `Mc${c.toUpperCase()}`); }
 const isEntity = (raw) => displayName(raw) !== '' && /\b(INC|LLC|L\.?P|LTD|CORP|CORPORATION|TRUST|FUND|PARTNERS|CAPITAL|HOLDINGS|GROUP|COMPANY|CO|PLC|N\.?V|S\.?A|AG|GMBH|FOUNDATION|MANAGEMENT|ADVISORS|INVESTMENTS|BANK)\b/i.test(raw);
 
-module.exports = { parseXml, parseSubmission, displayName, isEntity, CODES };
+module.exports = { parseXml, parseSubmission, displayName, isEntity, tickerOf, CODES };

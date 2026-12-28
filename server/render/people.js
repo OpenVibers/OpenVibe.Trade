@@ -56,7 +56,7 @@ function rowsTable(rows, { who = true, known = null } = {}) {
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Insider transactions"><table class="pp-table">
 <thead><tr><th scope="col">Date</th>${who ? html`<th scope="col">Who</th>` : ''}<th scope="col">Company</th><th scope="col">What</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Held after</th><th scope="col">Filing</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr class="${r.code === 'S' ? 'is-sell' : r.code === 'P' ? 'is-buy' : ''}">
-<td data-label="Date"><time datetime="${r.date || ''}">${r.date || '–'}</time></td>
+<td data-label="Date"><time datetime="${r.date || ''}">${r.date || '–'}</time>${r.date_suspect ? html` <small>Later than its filing on ${r.filed}: likely a typo, listed by the filing date.</small>` : ''}</td>
 ${who ? html`<td data-label="Who">${r.person ? html`<a href="${personHref(r.person)}">${r.person.name}</a>` : '–'}</td>` : ''}
 <td data-label="Company">${company(r.symbol, null, known)}</td>
 <td data-label="What">${r.what || r.code || '–'}${r.derivative ? html` <small>(${r.security || 'derivative'})</small>` : ''}${r.plan_10b5_1 ? html` <small title="Made under a 10b5-1 trading plan set up in advance">plan</small>` : ''}${r.direct === 'I' ? html` <small title="${r.nature || 'Held indirectly'}">indirect</small>` : ''}</td>
@@ -124,7 +124,7 @@ function insidersPage({ rows, filter, next, known = null }) {
 <ul class="tr-chips" aria-label="How big">${chip('Any size', q({ min: '' }), !filter.min)}${chip('$100k and up', q({ min: '100000' }), filter.min === 100000)}${chip('$1M and up', q({ min: '1000000' }), filter.min === 1000000)}</ul>
 ${filter.symbol ? html`<p>Only ${company(filter.symbol, null, known)} · <a href="${q({ symbol: '' })}">all companies</a></p>` : ''}
 ${rowsTable(rows, { known })}
-${next ? html`<p><a href="${q({ before: next })}">Older trades</a></p>` : ''}
+${next ? html`<p><a href="${q({ cursor: next })}">Older trades</a></p>` : ''}
 <p>Feeds: <a href="/insiders.json${filter.side !== 'all' || filter.min || filter.symbol ? q({}).replace('/insiders', '') : ''}">JSON</a></p>`;
 }
 
@@ -135,7 +135,7 @@ function signalsPage({ list, kinds, next, known = null }) {
 <p class="lede">When an insider sells a big share of their stake, sells for the first time in years, several sell the same company at once, or one buys with their own money. ${DISCLAIMER}</p>
 <ul class="tr-chips">${KIND_WORDS.map(([k, w]) => html`<li>${(kinds[0] || '') === k ? html`<span aria-current="true">${w}</span>` : html`<a href="${k ? `/signals?kind=${k}` : '/signals'}">${w}</a>`}</li>`)}</ul>
 ${signalList(list, known)}
-${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}before=${next}">Older</a></p>` : ''}`;
+${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}cursor=${encodeURIComponent(next)}">Older</a></p>` : ''}`;
 }
 
 /** News items as found (title, source, date), each linking out. */
