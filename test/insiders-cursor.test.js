@@ -152,7 +152,14 @@ const ISO_S = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
     });
 
     await check('a page of the insiders list is read from an index, not by sorting every row', async () => {
-        await run('ANALYZE trade_insider_rows');
+        // Real statistics, as autovacuum keeps them in production. On PostgreSQL the app's role is DML only and ANALYZE
+        // skips its table with a warning (no statistics: the planner takes it for empty and any plan looks as cheap), so
+        // the owner runs it; on PGlite the handle is the owner.
+        if (t.testdb.directUrl) {
+            const owner = require('openvibe-sdk/db').createDb({ url: t.testdb.directUrl, service: 'trade-test-analyze', max: 1 });
+            try { await owner.query('ANALYZE trade_insider_rows'); } finally { await owner.close(); }
+        } else await run('ANALYZE trade_insider_rows');
+        assert.ok(Number((await db.prepare(`SELECT reltuples FROM pg_class WHERE oid = 'trade_insider_rows'::regclass`).get()).reltuples) > 900, 'the table has statistics');
         const cursor = (await t.get('/api/v1/insiders?limit=200')).json().next;
         // One transaction, so the setting holds for the EXPLAIN on any pool: may an index serve the page without a sort?
         const plan = await t.ctx.store.tx(async () => { await run('SET LOCAL enable_seqscan = off'); return (await db.prepare(`EXPLAIN SELECT r.* FROM trade_insider_rows r WHERE NOT r.derivative AND NOT r.holding AND r.code IN ('P', 'S')
