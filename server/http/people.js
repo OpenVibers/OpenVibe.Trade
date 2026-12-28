@@ -23,13 +23,22 @@ const { STYLES } = views;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ['big_sale', 'stake_sold', 'first_sale', 'cluster_selling', 'own_money_buy'];
 
-const ISO_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?(?:Z|[+-]\d{2}:\d{2}))?$/;
-/** since=<ISO time> → ms; absent → null; anything else is refused. A time needs its zone (Z or an offset). */
+const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-](\d{2}):(\d{2})))?$/;
+const daysIn = (y, m) => (m === 2 ? ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
+/**
+ * since=<ISO time> → ms; absent → null; anything else is refused. A time needs its zone (Z or an offset).
+ * Every field is checked as written before Date.parse, which rolls a day or hour that does not exist into the next
+ * (2026-02-31T10:00:00Z would be March 3, 24:00 the next day): the calendar day, leap years included, is the one in
+ * the text whatever the offset; hours 00-23, minutes and seconds 00-59, an offset up to 23:59.
+ */
 function sinceOf(query) {
     if (query.since === undefined) return null;
     const v = String(query.since);
-    const ms = ISO_RE.test(v) ? Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v) : NaN;
-    if (!Number.isFinite(ms) || (v.length === 10 && new Date(ms).toISOString().slice(0, 10) !== v)) throw new ApiError(400, 'since.invalid', 'since is an ISO time with its zone, such as 2026-12-27T14:30:00Z');
+    const m = ISO_RE.exec(v);
+    const [y, mo, d, h = 0, mi = 0, s = 0, oh = 0, om = 0] = m ? m.slice(1).map((x) => (x === undefined ? undefined : Number(x))) : [];
+    const real = m && mo >= 1 && mo <= 12 && d >= 1 && d <= daysIn(y, mo) && h <= 23 && mi <= 59 && s <= 59 && oh <= 23 && om <= 59;
+    const ms = real ? Date.parse(m[4] === undefined ? `${v}T00:00:00Z` : v) : NaN;
+    if (!Number.isFinite(ms)) throw new ApiError(400, 'since.invalid', 'since is an ISO time with its zone, such as 2026-12-27T14:30:00Z');
     return ms;
 }
 const cursorParam = (query) => (query.cursor === undefined ? null : String(query.cursor));

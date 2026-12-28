@@ -109,6 +109,26 @@ const ISO_S = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
         assert.strictEqual((await t.get('/api/v1/signals?since=x')).status, 400);
     });
 
+    await check('since= with a day or time that does not exist answers 400, whatever its form or offset', async () => {
+        // Date.parse would roll these into the next days (Feb 31 → March 3): a poller would get a later window and miss rows.
+        const bad = ['2026-02-31T10:00:00Z', '2026-02-29T10:00:00Z', '2026-02-29T10:00:00+02:00', '2026-04-31T00:00Z', '2026-13-01T00:00:00Z',
+            '2026-00-10T00:00:00Z', '2026-02-00T00:00:00Z', '2026-02-28T24:00:00Z', '2026-02-28T10:60:00Z', '2026-02-28T10:00:60Z', '2026-02-28T10:00:00+24:00', '2026-02-30'];
+        const good = ['2026-02-28T10:00:00Z', '2026-02-28T23:30:00-05:00', '2026-03-01T00:30:00+02:00', '2028-02-29T10:00:00Z', '2000-02-29T00:00:00.5Z', '2026-02-28', '2028-02-29'];
+        for (const list of ['/api/v1/insiders', '/api/v1/signals']) {
+            for (const v of bad) {
+                const r = await t.get(`${list}?since=${encodeURIComponent(v)}`);
+                assert.strictEqual(r.status, 400, `${list} ${v}`);
+                assert.match(r.headers.get('content-type'), /problem\+json/);
+            }
+            for (const v of good) assert.strictEqual((await t.get(`${list}?since=${encodeURIComponent(v)}`)).status, 200, `${list} ${v}`);
+        }
+        // A valid offset still means its instant: 23:30-05:00 on Feb 28 is 04:30Z on March 1.
+        const at = new Date(T + 90_000);
+        const local = `${new Date(at.getTime() - 5 * 3600_000).toISOString().slice(0, 19)}-05:00`;
+        assert.deepStrictEqual((await t.get(`/api/v1/insiders?limit=200&since=${encodeURIComponent(local)}`)).json().data.map(key),
+            (await t.get(`/api/v1/insiders?limit=200&since=${at.toISOString()}`)).json().data.map(key));
+    });
+
     await check('NONE, N/A, NULL and "-" are no ticker: the instrument by CIK when known, else null', async () => {
         assert.deepStrictEqual(['NONE', 'n/a', 'N/A', 'NA', '-', '--', 'NULL', 'None.', 'AAPL', 'brk.b', 'F', '', null].map(tickerOf), [null, null, null, null, null, null, null, null, 'AAPL', 'BRK.B', 'F', null, null]);
         const rows = (await t.get('/api/v1/insiders?limit=5')).json().data;
