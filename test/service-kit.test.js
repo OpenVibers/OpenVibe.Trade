@@ -13,15 +13,12 @@
 const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
-const net = require('net');
 const os = require('os');
 const path = require('path');
 const { once } = require('events');
-const { spawn } = require('child_process');
 const { boot, check, done } = require('./helpers/boot');
+const { startServer } = require('./helpers/server');
 const { ApiError, asApiError, run } = require('../server/http/errors');
-
-const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
 (async () => {
     const t = await boot();
@@ -59,28 +56,14 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer(); 
     await check('SIGTERM drains an in-flight request (Connection: close) and exits 0', async () => {
         // A database of its own, like the perf budget test: the real entry point, nothing shared.
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-trade-stop-'));
-        const port = await freePort();
-        const child = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
-            cwd: path.join(__dirname, '..'),
-            env: {
-                ...process.env, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'test',
-                DATABASE_URL: '', DATABASE_DIRECT_URL: '', VALKEY_URL: '',
-                TRADE_PGLITE_DIR: path.join(dir, 'pglite'), TRADE_WORKER: 'off',
-            },
-            stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        let log = '';
-        child.stdout.on('data', (d) => { log = (log + d).slice(-4000); });
-        child.stderr.on('data', (d) => { log = (log + d).slice(-4000); });
         const agent = new http.Agent({ keepAlive: true });
+        let server = null;
         try {
-            const base = `http://127.0.0.1:${port}`;
-            let up = false;
-            for (let i = 0; i < 150 && !up; i++) {
-                up = await fetch(`${base}/api/health`).then((r) => r.ok).catch(() => false);
-                if (!up) await new Promise((r) => setTimeout(r, 100));
-            }
-            assert.ok(up, `the server did not start:\n${log}`);
+            // startServer waits for the server's own ready line or /api/health, as long as the machine needs
+            // (OV_TEST_TIMEOUT_SCALE), and fails at once with its output when it exits.
+            server = await startServer({ dir });
+            const { base, child } = server;
+            const log = () => server.log();
 
             // A form POST whose body is held open (the shared urlencoded parser waits for the end):
             // it is in flight when SIGTERM arrives, so the drain must answer it rather than cut it.
@@ -105,7 +88,7 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer(); 
             // was handled, without Connection: close (CI, 2026-10-24, Trade#90). The kit logs the stop, runs its stop
             // steps, then marks every response in flight (openvibe-sdk service/graceful.js drain()), so: the log, then a
             // moment for those steps.
-            for (let i = 0; i < 250 && !/\[Trade\] SIGTERM: stopping/.test(log); i++) await new Promise((r) => setTimeout(r, 20));
+            for (let i = 0; i < 250 && !/\[Trade\] SIGTERM: stopping/.test(log()); i++) await new Promise((r) => setTimeout(r, 20));
             await new Promise((r) => setTimeout(r, 250));
             held.end('&name=Held');
 
@@ -113,14 +96,11 @@ const freePort = () => new Promise((resolve) => { const s = net.createServer(); 
             assert.strictEqual(res.headers.connection, 'close', `in-flight response was not Connection: close: ${JSON.stringify(res.headers)}`);
             assert.ok(res.status >= 300, `an unsigned form POST answered ${res.status}`);
             const [code] = await exited;
-            assert.strictEqual(code, 0, `expected exit 0, got ${code}\n${log}`);
-            assert.ok(/\[Trade\] SIGTERM: stopping/.test(log), `the service kit did not log the stop:\n${log}`);
+            assert.strictEqual(code, 0, `expected exit 0, got ${code}\n${log()}`);
+            assert.ok(/\[Trade\] SIGTERM: stopping/.test(log()), `the service kit did not log the stop:\n${log()}`);
         } finally {
             agent.destroy();
-            if (child.exitCode === null && child.signalCode === null) {
-                child.kill('SIGKILL');
-                await once(child, 'exit').catch(() => {});
-            }
+            if (server) await server.stop();
             fs.rmSync(dir, { recursive: true, force: true });
         }
     });

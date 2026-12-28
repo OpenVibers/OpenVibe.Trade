@@ -5,11 +5,10 @@
 //   node test/perf-budget.test.js
 const assert = require('assert');
 const fs = require('fs');
-const net = require('net');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 const { measure, check, format } = require('openvibe-shared/perf-budget');
+const { startServer } = require('./helpers/server');
 
 const BUDGETS = {
     htmlRawKB: 50, // 50 openvibe-shared v4.547.0 (2026-12-27: the footer's look moved out of the HTML into the cached /shared/footer.css, Shared #1248: measured 49.3, lowered from 61.5); 61.5 openvibe-shared v4.531.0 (2026-12-26: measured 61.3, raised by pin-bump from 60); 60 openvibe-shared v4.492.0 (2026-12-23: measured 59.8, raised by pin-bump from 59); 59 openvibe-shared v4.479.0 (2026-12-21: measured 58.6, raised by pin-bump from 56); 56 openvibe-shared v4.464.0 (2026-12-17: measured 55.7, raised by pin-bump from 55.6); 55.6 (2026-12-13: measured 55.6, the market and people tables read the theme's status ink, UI note #937); 55.5 openvibe-shared v4.422.0 (2026-12-13: measured 55.5, raised by pin-bump from 52.5); 52.5 openvibe-shared v4.405.0 (2026-12-11: measured 52.4, raised by pin-bump from 52); 52 (2026-12-07: measured 51.3 with the credit CoinGecko asks for and TradingView's frame styles); 51 (2026-12-04: measured 50.1, the home's Trade v2 tabs: selling now, signals, prices, games, and their styles); 47 (2026-12-04: measured 46.6 with Markets and People in the nav, Trade v2); 46.5 openvibe-shared v4.342.0 (2026-11-28: measured 46.1, raised by pin-bump from 46); 46 openvibe-shared v4.336.0 (2026-11-21: measured 45.9, raised by pin-bump from 45.5); 45.5 openvibe-shared v4.285.0 (2026-11-16: measured 45.1, raised by pin-bump from 45); 45 openvibe-shared v4.249.0 (2026-11-14: measured 44.6, raised by pin-bump from 44); 44: measured 43.7 with openvibe-shared 4.190.0 (2026-11-10: the site name's dropdown, the footer's online strip, the balances pill); 36.2 openvibe-shared 4.22.0: the navbar's magnifier search button and More dropdown (search.js and loading.js load only when used); ~32.5 with the curated front page (numbers, sections, six questions and their JSON-LD; 2026-10-22); 27.4 with the AI briefs (2026-10-15)
@@ -23,41 +22,24 @@ const BUDGETS = {
     externalFiles: 1,   // 0
 };
 
-const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
-
 (async () => {
     // A database of its own (not the shared dev PGlite in data/pglite, and not whatever the caller's
     // DATABASE_URL names), so the measurement is the server on a fresh database and the run leaves nothing.
+    // startServer waits for the server's own ready line or /api/health, as long as the machine needs
+    // (OV_TEST_TIMEOUT_SCALE), and fails at once with its output when it exits.
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ov-budget-'));
-    const pgliteDir = path.join(dir, 'pglite');
-    const port = await freePort();
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'server', 'index.js')], {
-        cwd: path.join(__dirname, '..'),
-        env: {
-            ...process.env, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'test',
-            DATABASE_URL: '', DATABASE_DIRECT_URL: '', VALKEY_URL: '', TRADE_PGLITE_DIR: pgliteDir,
-            TRADE_WORKER: 'off',
-        },
-        stdio: ['ignore', 'ignore', 'pipe'],
-    });
-    let stderr = '';
-    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
-    const base = `http://127.0.0.1:${port}`;
+    let server = null;
     try {
-        let up = false;
-        for (let i = 0; i < 150 && !up; i++) {
-            up = await fetch(`${base}/api/health`).then((r) => r.ok).catch(() => false);
-            if (!up) await new Promise((r) => setTimeout(r, 100));
-        }
-        assert.ok(up, `the server did not start:\n${stderr}`);
-        assert.ok(fs.existsSync(pgliteDir), 'the server did not use the isolated database (TRADE_PGLITE_DIR)');
+        server = await startServer({ dir });
+        const { base, pgliteDir } = server;
+        assert.ok(server.log().includes(pgliteDir), `the server did not use the isolated database (TRADE_PGLITE_DIR):\n${server.log()}`);
         const m = await measure({ base });
         const over = check(m, BUDGETS);
         assert.deepStrictEqual(over, [], format(m, over));
         console.log(format(m));
         console.log('perf budget: all checks passed');
     } finally {
-        child.kill();
+        if (server) await server.stop();
         fs.rmSync(dir, { recursive: true, force: true });
     }
 })().catch((err) => { console.error(err); process.exitCode = 1; });

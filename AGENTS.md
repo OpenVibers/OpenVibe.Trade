@@ -83,6 +83,9 @@ Sources mocks, never the network. Coverage includes instrument/alias resolution,
 freshness, alerts and their scheduling, filings/documents and citations, AI/context briefs, watchlists
 and shares, the route inventory/scope test, capabilities/contracts, CSP/analytics, account data and
 the pages.
+A test that needs the real entry point starts it with `test/helpers/server.js` `startServer({ dir })`: it waits
+for the ready line or `/api/health` (40 s times `OV_TEST_TIMEOUT_SCALE`), fails at once with the output when the
+process exits, and copies a migrated PGlite template from the temp folder instead of migrating again.
 
 ## Conventions and pitfalls
 
