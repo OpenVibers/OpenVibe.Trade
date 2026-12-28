@@ -45,7 +45,8 @@ function explainEmpty() {
         const json = res.json.bind(res);
         res.json = (body) => {
             if (res.statusCode >= 300) return json(body);
-            const asked = ASKS.has(list.path) || Object.entries(req.query).some(([k, v]) => !SHAPES.has(k) && list.known.has(k) && v !== '');
+            // A later page that is empty was looked for and not found, whatever the first one holds.
+            const asked = ASKS.has(list.path) || Number(req.query.offset) > 0 || Object.entries(req.query).some(([k, v]) => !SHAPES.has(k) && list.known.has(k) && v !== '');
             return json(explained(body, { asked, ...(res.locals.emptyReason || {}) }));
         };
         next();

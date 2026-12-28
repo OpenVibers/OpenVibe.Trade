@@ -54,7 +54,7 @@ const REASONS = contracts.schema('common.empty-reason@1').properties.empty_reaso
             '/api/v1/insiders?symbol=ZZZZ': 'none_found', '/api/v1/insiders?since=2099-01-01T00:00:00Z': 'none_found',
             '/api/v1/signals?limit=5&as_of=2020-01-01T00:00:00Z': 'none_found', '/api/v1/documents?form=8-K': 'none_found',
             '/api/v1/people?q=nobody': 'none_found', '/api/v1/people/movers': 'none_found', '/api/v1/portfolios/leaderboard': 'none_found',
-            '/api/v1/congress/trades?symbol=ZZZZ': 'none_found', '/api/v1/holders/ZZZZ': 'none_found',
+            '/api/v1/congress/trades?symbol=ZZZZ': 'none_found', '/api/v1/instruments?limit=5&offset=2': 'none_found', '/api/v1/congress/trades?offset=0': 'not_collected', '/api/v1/holders/ZZZZ': 'none_found',
         };
         for (const [p, reason] of Object.entries(empty)) {
             const r = await t.get(p);
