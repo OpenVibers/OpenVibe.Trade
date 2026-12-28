@@ -290,6 +290,8 @@ async function createApp(opts = {}) {
         if (timer.unref) timer.unref();
         app.locals.sharingTimer = timer;
     }
+    // A public list's unknown query parameter answers 400 by name (http/known-params.js), before any router reads the query.
+    app.use('/api/v1', require('./http/known-params').knownParams());
     // People (12-04): insiders' holdings, trades and signals, as JSON (before the API's own not-found answer).
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));
