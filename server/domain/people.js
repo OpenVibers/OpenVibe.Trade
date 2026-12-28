@@ -14,7 +14,8 @@
  * company's common stock, with its date, and it is labelled as such.
  */
 const { newId } = require('./helpers');
-const { parseSubmission, displayName, isEntity, CODES } = require('./form4');
+const { parseSubmission, displayName, isEntity, tickerOf, CODES } = require('./form4');
+const { ApiError } = require('../http/errors');
 
 const COMMON = /\b(common|ordinary|class [a-c]\b|capital stock|shares?)\b/i;
 const NOT_COMMON = /\b(option|warrant|right|unit|rsu|restricted stock unit|preferred|note|debenture|performance|phantom|swap|convertible)\b/i;
@@ -24,6 +25,31 @@ const slugOf = (name) => norm(name).replace(/ /g, '-').slice(0, 60) || 'person';
 const daysAgo = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) - n * 86400000).toISOString().slice(0, 10);
 const money = (shares, price) => (Number.isFinite(Number(shares)) && Number.isFinite(Number(price)) ? Number(shares) * Number(price) : null);
 const n = (v) => (v == null ? null : Number(v));
+// A time as UTC ISO with seconds and Z; null when unknown.
+const isoOf = (ms) => (ms == null || !Number.isFinite(Number(ms)) ? null : new Date(Number(ms)).toISOString().replace(/\.\d{3}Z$/, 'Z'));
+
+/**
+ * The cursor of a list: the last row's whole sort key (unique to the row), opaque to callers. The insiders' key is
+ * (the day it sorts by, accepted_at, accession, person, seq): a trade dated after its own filing sorts by its filing day.
+ */
+const CURSORS = {
+    i: (k) => k.length === 5 && typeof k[0] === 'string' && k[0].length <= 10 && Number.isSafeInteger(k[1]) && typeof k[2] === 'string' && k[2].length <= 40
+        && typeof k[3] === 'string' && k[3].length <= 40 && Number.isSafeInteger(k[4]),
+    s: (k) => k.length === 3 && typeof k[0] === 'string' && k[0].length <= 10 && Number.isSafeInteger(k[1]) && typeof k[2] === 'string' && k[2].length <= 60,
+};
+const cursorOf = (kind, key) => `${kind}${Buffer.from(JSON.stringify(key)).toString('base64url')}`;
+function readCursor(kind, text) {
+    if (text == null) return null;
+    let key = null;
+    try { key = String(text)[0] === kind && String(text).length <= 400 ? JSON.parse(Buffer.from(String(text).slice(1), 'base64url').toString('utf8')) : null; } catch { key = null; }
+    if (!Array.isArray(key) || !CURSORS[kind](key)) throw new ApiError(400, 'cursor.invalid', 'cursor is not one this list returned as next');
+    return key;
+}
+// The insiders' sort key in SQL (migration 0021 indexes exactly these expressions).
+const ROW_DAY = "COALESCE(LEAST(r.tx_date, r.filed), '')";
+const ROW_COLS = [ROW_DAY, 'COALESCE(r.accepted_at, 0)', 'r.accession', 'r.person_id', 'r.seq'];
+const ROW_FROM = `trade_insider_rows r JOIN trade_people p ON p.id = r.person_id
+    LEFT JOIN trade_insider_filings tf ON tf.accession = r.accession LEFT JOIN trade_instruments ti ON ti.cik = r.issuer_cik`;
 
 const SIGNALS = Object.freeze({
     big_sale: { min_usd: 1_000_000 },
@@ -238,13 +264,15 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
         return v;
     }
     const rowView = (r) => ({
-        accession: r.accession, form: r.form, filed: r.filed, date: r.tx_date, issuer_cik: r.issuer_cik, symbol: r.issuer_symbol, security: r.security, derivative: r.derivative, holding: r.holding,
+        accession: r.accession, form: r.form, filed: r.filed, date: r.tx_date, date_suspect: Boolean(r.tx_date && r.filed && r.tx_date > r.filed),
+        accepted_at: isoOf(r.accepted_at), first_seen_at: isoOf(r.first_seen), issuer_cik: r.issuer_cik, symbol: tickerOf(r.issuer_symbol) || tickerOf(r.instrument_symbol), security: r.security, derivative: r.derivative, holding: r.holding,
         code: r.code, what: r.code ? (CODES[r.code] || r.code) : (r.holding ? 'Holding reported' : null), shares: n(r.shares), price: n(r.price), value_usd: money(r.shares, r.price),
         acquired: r.acquired, shares_after: n(r.shares_after), direct: r.direct, nature: r.nature, plan_10b5_1: r.plan_10b5_1, detail: r.detail || {},
         ...(r.person_id ? { person: { id: r.person_id, cik: r.person_id.slice(4), name: r.name, slug: r.slug } } : {}),
         sec_url: `https://www.sec.gov/Archives/edgar/data/${Number(r.issuer_cik)}/${String(r.accession).replace(/-/g, '')}/${r.accession}-index.htm`,
     });
-    const signalView = (s) => ({ id: s.id, kind: s.kind, on: s.on_date, issuer_cik: s.issuer_cik, symbol: s.issuer_symbol, value_usd: n(s.value_usd), data: s.data || {},
+    const signalView = (s) => ({ id: s.id, kind: s.kind, on: s.on_date, accepted_at: isoOf(s.accepted_at), first_seen_at: isoOf(s.created_at),
+        issuer_cik: s.issuer_cik, symbol: tickerOf(s.issuer_symbol) || tickerOf(s.instrument_symbol), value_usd: n(s.value_usd), data: s.data || {},
         ...(s.person_id ? { person: { id: s.person_id, cik: s.person_id.slice(4), name: s.name, slug: s.slug } } : {}) });
 
     async function person(ref) {
@@ -261,7 +289,7 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
             holdings.push({ issuer_cik: h.issuer_cik, symbol: h.issuer_symbol, security: h.security, derivative: h.derivative, direct: h.direct, nature: h.nature, shares: n(h.shares), as_of: h.as_of,
                 accession: h.accession, common, price: price ? price.price : null, price_on: price ? price.on : null, price_source: price ? price.source : null, value_usd: price ? money(h.shares, price.price) : null });
         }
-        const rows = (await db.prepare(`SELECT r.* FROM trade_insider_rows r WHERE r.person_id = ? ORDER BY r.tx_date DESC NULLS LAST, r.accepted_at DESC NULLS LAST, r.seq LIMIT 300`).all(p.id)).map(rowView);
+        const rows = (await db.prepare(`SELECT r.*, tf.seen_at AS first_seen, ti.symbol AS instrument_symbol FROM ${ROW_FROM} WHERE r.person_id = ? ORDER BY r.tx_date DESC NULLS LAST, r.accepted_at DESC NULLS LAST, r.seq LIMIT 300`).all(p.id)).map(rowView);
         const sig = (await db.prepare(`SELECT s.*, NULL AS name, NULL AS slug FROM trade_insider_signals s WHERE s.person_id = ? ORDER BY on_date DESC LIMIT 50`).all(p.id)).map(signalView);
         // The automatic portfolio: their valued holdings by company, with each one's weight.
         const byIssuer = new Map();
@@ -301,19 +329,28 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
             .map((x) => ({ person: { id: x.person_id, cik: x.cik, name: x.name, slug: x.slug }, issuer_cik: x.issuer_cik, symbol: x.symbol, value_usd: n(x.value_usd), shares: n(x.shares), trades: Number(x.trades), last: x.last }));
     }
 
-    /** The newest rows across everyone: market buys and sells by default. */
-    async function feed({ codes = ['P', 'S'], symbol = null, issuer = null, minUsd = 0, before = null, limit = 50 } = {}) {
+    /**
+     * The newest rows across everyone: market buys and sells by default. → { rows, next }: next is the cursor of the
+     * page after this one (null at the end). `since` (ms): only rows from filings first seen at or after it.
+     */
+    async function feedPage({ codes = ['P', 'S'], symbol = null, issuer = null, minUsd = 0, before = null, cursor = null, since = null, limit = 50 } = {}) {
         const where = ['NOT r.derivative', 'NOT r.holding'];
         const args = [];
         if (codes && codes.length) { where.push(`r.code IN (${codes.map(() => '?').join(', ')})`); args.push(...codes); }
         if (symbol) { where.push('r.issuer_symbol = ?'); args.push(String(symbol).toUpperCase()); }
         if (issuer) { where.push('r.issuer_cik = ?'); args.push(issuer); }
         if (minUsd > 0) { where.push('r.shares * COALESCE(r.price, 0) >= ?'); args.push(minUsd); }
-        if (before) { where.push('r.tx_date < ?'); args.push(before); }
-        args.push(Math.min(200, limit));
-        return (await db.prepare(`SELECT r.*, p.name, p.slug FROM trade_insider_rows r JOIN trade_people p ON p.id = r.person_id WHERE ${where.join(' AND ')}
-            ORDER BY r.tx_date DESC NULLS LAST, r.accepted_at DESC NULLS LAST, r.accession, r.seq LIMIT ?`).all(...args)).map(rowView);
+        if (before) { where.push(`${ROW_DAY} < ?`); args.push(before); }
+        const key = readCursor('i', cursor);
+        if (key) { where.push(`(${ROW_COLS.join(', ')}) < (?, ?, ?, ?, ?)`); args.push(...key); }
+        if (since != null) { where.push('tf.seen_at >= ?'); args.push(since); }
+        const size = Math.max(1, Math.min(200, limit));
+        const got = await db.prepare(`SELECT r.*, p.name, p.slug, tf.seen_at AS first_seen, ti.symbol AS instrument_symbol, ${ROW_DAY} AS sort_day FROM ${ROW_FROM}
+            WHERE ${where.join(' AND ')} ORDER BY ${ROW_COLS.map((c) => `${c} DESC`).join(', ')} LIMIT ?`).all(...args, size + 1);
+        const last = got.length > size ? got[size - 1] : null;
+        return { rows: got.slice(0, size).map(rowView), next: last && cursorOf('i', [last.sort_day, Number(last.accepted_at || 0), last.accession, last.person_id, Number(last.seq)]) };
     }
+    const feed = async (o) => (await feedPage(o)).rows;
 
     /** A company's insiders: who they are, what they hold, the last 90 days' buying and selling. */
     async function issuer(cik, { today = new Date(store.now()).toISOString().slice(0, 10) } = {}) {
@@ -336,14 +373,24 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
         };
     }
 
-    async function recentSignals({ kinds = null, before = null, limit = 50 } = {}) {
+    /** Signals, newest first → { list, next } (as feedPage). accepted_at is the filing's that made it, when the signal names one. */
+    async function signalPage({ kinds = null, before = null, cursor = null, since = null, limit = 50 } = {}) {
         const where = ['true'];
         const args = [];
         if (kinds && kinds.length) { where.push(`s.kind IN (${kinds.map(() => '?').join(', ')})`); args.push(...kinds); }
         if (before) { where.push('s.on_date < ?'); args.push(before); }
-        args.push(Math.min(200, limit));
-        return (await db.prepare(`SELECT s.*, p.name, p.slug FROM trade_insider_signals s LEFT JOIN trade_people p ON p.id = s.person_id WHERE ${where.join(' AND ')} ORDER BY s.on_date DESC, s.created_at DESC LIMIT ?`).all(...args)).map(signalView);
+        const key = readCursor('s', cursor);
+        if (key) { where.push('(s.on_date, s.created_at, s.id) < (?, ?, ?)'); args.push(...key); }
+        if (since != null) { where.push('s.created_at >= ?'); args.push(since); }
+        const size = Math.max(1, Math.min(200, limit));
+        const got = await db.prepare(`SELECT s.*, p.name, p.slug, ti.symbol AS instrument_symbol,
+                (SELECT max(r.accepted_at) FROM trade_insider_rows r WHERE r.accession = s.data->>'accession') AS accepted_at
+            FROM trade_insider_signals s LEFT JOIN trade_people p ON p.id = s.person_id LEFT JOIN trade_instruments ti ON ti.cik = s.issuer_cik
+            WHERE ${where.join(' AND ')} ORDER BY s.on_date DESC, s.created_at DESC, s.id DESC LIMIT ?`).all(...args, size + 1);
+        const last = got.length > size ? got[size - 1] : null;
+        return { list: got.slice(0, size).map(signalView), next: last && cursorOf('s', [last.on_date, Number(last.created_at), last.id]) };
     }
+    const recentSignals = async (o) => (await signalPage(o)).list;
 
     async function stats() {
         const r = await db.prepare(`SELECT (SELECT count(*) FROM trade_people) AS people, (SELECT count(*) FROM trade_insider_rows) AS rows,
@@ -351,7 +398,7 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
         return { people: Number(r.people), rows: Number(r.rows), queued: Number(r.queued), newest: r.newest };
     }
 
-    return { queue, catchUp, readDue, record, person, search, movers, feed, issuer, recentSignals, stats, SIGNALS: signals };
+    return { queue, catchUp, readDue, record, person, search, movers, feed, feedPage, issuer, recentSignals, signalPage, stats, SIGNALS: signals };
 }
 
 module.exports = { createPeople, SIGNALS, isCommon };
