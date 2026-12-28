@@ -177,6 +177,7 @@ curl -fsS -H "Accept: text/markdown" "${site}/" | head -20
                 { title: 'Data', links: [
                     { title: 'Recent documents (JSON Feed)', url: abs('/feed.json') },
                     { title: 'Everything new, in the order seen', url: abs('/api/v1/changes'), note: 'filings, insider rows, signals and Congress trades in one list; ?after=<next>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25 (wait answers as soon as something arrives); no prices' },
+                    { title: 'One file per finished day, for back-testing', url: abs('/api/v1/archive/index.json'), note: 'filings, insider rows, signals and Congress trades of each UTC day as gzipped NDJSON at /api/v1/archive/<kind>/<YYYY-MM-DD>.ndjson.gz (kind: filing, insider, signal, congress), never changed once written; the index lists rows, bytes and sha256 per day. Read one: curl -s https://openvibe.trade/api/v1/archive/filing/2026-12-28.ndjson.gz | gunzip' },
                     { title: 'What was known at a moment', url: abs('/api/v1/signals?as_of=2026-12-01T00:00:00Z'), note: 'as_of=<ISO time> on /api/v1/insiders, /signals, /congress/trades and /changes: only rows Trade had first seen by then, as they read then; changed_since: true where a row may have been rewritten before earlier values were kept. The same question gives the same answer later; no prices' },
                 ] },
                 { title: 'Feeds', links: [

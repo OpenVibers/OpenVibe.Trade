@@ -20,6 +20,18 @@ const at = '2026-12-28T14:30:05Z';
 const filing = { form: '8-K', items: ['2.02', '9.01'], title: 'Current report', url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000105/', source: 'sec-edgar' };
 
 const LOCAL = {
+    '/api/v1/archive/index.json': {
+        summary: 'Day files for back-testing: which days are written, per kind',
+        description: '`days`: per kind and finished UTC day, rows, bytes, sha256, the first and last first_seen_at, and how many rows were withheld (their source may not be passed on) or removed by their source. A day with nothing has 0 rows; days before Trade kept rows are not listed. `stopped` says why the writing stopped (size cap, disk short).',
+        example: { format: 1, file: '/api/v1/archive/<kind>/<YYYY-MM-DD>.ndjson.gz', begins: '2026-12-28', through: '2026-12-28', stopped: null, days: [{ kind: 'filing', day: '2026-12-28', rows: 412, bytes: 30911, sha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855', first: '2026-12-28T00:00:41Z', last: '2026-12-28T23:59:02Z', withheld: 0, removed: 1 }] },
+    },
+    '/api/v1/archive/{kind}/{file}': {
+        summary: 'One finished UTC day of one kind (filing, insider, signal, congress) as gzipped NDJSON',
+        description: 'file is <YYYY-MM-DD>.ndjson.gz. One row per line, in the order first seen: the /api/v1/changes fields and stored_at. A row is in the day Trade knew it (the later of first_seen_at and stored_at); a correction stands in its own day and names the row it corrects. Never changes once written: ETag is its sha256, cached immutable, Range requests work. Read a day: curl -s https://openvibe.trade/api/v1/archive/filing/2026-12-28.ndjson.gz | gunzip',
+        type: 'application/gzip',
+        params: ['kind', 'file'],
+        example: { changes: [{ cursor: '81234.1', first_seen_at: at, published_at: '2026-12-28T14:29:51Z', kind: 'filing', symbol: 'AAPL', cik: '0000320193', ...filing, corrects: null, stored_at: at }] },
+    },
     '/api/v1/changes': {
         summary: 'Everything new, in the order Trade stored it: filings, insider rows, signals and Congress trades',
         description: 'One list with a cursor: keep `next` and send it back as `after`; nothing is skipped or repeated. `wait` holds the request until something arrives. `as_of` answers what Trade knew at a moment. No prices. An empty list says why in empty_reason and empty_note.',
@@ -40,14 +52,16 @@ const LOCAL = {
 const oaPath = (list) => `/api/v1${list.replace(/:([a-z]+)/g, '{$1}')}`;
 const query = (name) => ({ name, in: 'query', required: false, description: ABOUT[name] || name, schema: { type: 'string' }, ...BY });
 
-function localOperation(p, { summary, description, example }) {
+// A local operation that answers a file (type) describes its body as bytes; its example is the rows a line holds.
+function localOperation(p, { summary, description, example, type = null, params = [] }) {
     const list = Object.keys(LISTS).find((l) => oaPath(l) === p);
+    const body = type ? { [type]: { schema: { type: 'string', format: 'binary' }, 'x-openvibe-lines-example': example } } : { 'application/json': { schema: { allOf: [EMPTY], type: 'object' }, example } };
     return {
         operationId: `get_${p.replace(/^\//, '').replace(/[^A-Za-z0-9]+/g, '_')}`, summary, description, ...BY,
         tags: ['trade.local'], 'x-openvibe-visibility': ['public'], security: [{}],
-        parameters: list ? LISTS[list].map(query) : [],
+        parameters: [...params.map((name) => ({ name, in: 'path', required: true, schema: { type: 'string' }, ...BY })), ...(list ? LISTS[list].map(query) : [])],
         responses: {
-            200: { description: 'Success', content: { 'application/json': { schema: { allOf: [EMPTY], type: 'object' }, example } } },
+            200: { description: 'Success', content: body },
             default: { description: 'An error (RFC 9457 problem details)', content: { 'application/problem+json': { schema: PROBLEM } } },
         },
     };

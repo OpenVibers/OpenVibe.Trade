@@ -16,8 +16,10 @@
  *                    (domain/market-briefs.js; one a UTC day at most)
  *   SEC watch list   every TRADE_SEC_WATCHLIST_CHECK_MS, only with TRADE_SEC_WATCHLIST=on: the companies
  *                    OpenVibe.Sources reads SEC's page of (domain/sec-watch.js; its own pauses when Sources fails)
+ *   day files        every TRADE_ARCHIVE_INTERVAL_MS, only with TRADE_ARCHIVE=on (never in a restore drill): the finished
+ *                    UTC days not written yet, a week of them at most a tick (domain/archive.js)
  */
-function createWorker({ config, sync, documents = null, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, secWatch = null, log = console }) {
+function createWorker({ config, sync, documents = null, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, secWatch = null, archive = null, log = console }) {
     async function syncTick() {
         const result = await sync.run();
         // Read only evidenced SEC documents after the Sources page transaction committed. One bounded batch
@@ -119,6 +121,12 @@ function createWorker({ config, sync, documents = null, freshness, indexing, out
         if (!secWatch || !secWatch.enabled) return null;
         try { return await secWatch.tick(); } catch (err) { log.error('[Trade] SEC watch list tick failed:', err.message); return null; }
     }
+    let archiveTimer = null;
+    /** Day files (domain/archive.js): one finished day after another; a failed tick tries again on the next. */
+    async function archiveTick() {
+        if (!archive || !archive.enabled) return null;
+        try { return await archive.tick(); } catch (err) { log.error('[Trade] day files tick failed:', err.message); return null; }
+    }
     let syncTimer = null;
     let freshTimer = null;
     let briefsTimer = null;
@@ -197,6 +205,7 @@ function createWorker({ config, sync, documents = null, freshness, indexing, out
         congressTick,
         marketBriefsTick,
         secWatchTick,
+        archiveTick,
         start() {
             if (!config.worker.enabled) return;
             if (sync.enabled) {
@@ -255,13 +264,18 @@ function createWorker({ config, sync, documents = null, freshness, indexing, out
                 secWatchTimer.unref();
                 setTimeout(() => secWatchTick().catch(() => {}), 60_000).unref();
             }
+            if (archive && archive.enabled) {
+                archiveTimer = setInterval(() => archiveTick().catch(() => {}), config.archive.intervalMs);
+                archiveTimer.unref();
+                setTimeout(() => archiveTick().catch(() => {}), 120_000).unref();
+            }
             if (marketBriefs && marketBriefs.enabled) {
                 marketTimer = setInterval(() => marketBriefsTick().catch(() => {}), config.marketBriefs.intervalMs);
                 marketTimer.unref();
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(dossiersTimer); clearInterval(stocksTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); clearInterval(secWatchTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(dossiersTimer); clearInterval(stocksTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); clearInterval(secWatchTimer); clearInterval(archiveTimer); },
     };
 }
 

@@ -35,6 +35,8 @@ const LISTS = Object.freeze({
     '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait', 'as_of'],
     '/documents': ['form', 'item', 'cursor', 'limit'],
     '/releases': ['from', 'to', 'cursor', 'limit'],
+    '/archive/index.json': [],
+    '/archive/:kind/:file': [],
 });
 
 /**

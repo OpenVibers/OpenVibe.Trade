@@ -139,6 +139,8 @@ async function createApp(opts = {}) {
     ctx.congress = require('./domain/congress').createCongress({ store, house: ctx.house, senate: ctx.senate, log, years: config.congress ? config.congress.years : 2 });
     // One list of everything new (domain/changes.js; GET /api/v1/changes), with waiting for the next row.
     ctx.changes = require('./domain/changes').createChanges({ store, config: config.changes, abs: (p) => ctx.urls.abs(p) });
+    // Day files for back-testing (domain/archive.js; GET /api/v1/archive/…): the worker writes them when TRADE_ARCHIVE=on.
+    ctx.archive = require('./domain/archive').createArchive({ store, changes: ctx.changes, rights: ctx.rights, config: config.archive, keepDays: config.changes.keepDays, log });
     ctx.briefs = require('./domain/briefs').createBriefs({ store, config, ctx, ai: ctx.ai, log });
     // The market-wide brief (domain/market-briefs.js), through the same OpenVibe.AI seam.
     ctx.marketBriefs = require('./domain/market-briefs').createMarketBriefs({ store, config, ctx, ai: ctx.ai, log });
@@ -158,7 +160,7 @@ async function createApp(opts = {}) {
     ctx.common = createCommon({ config, store });
     // The companies OpenVibe.Sources watches on SEC (domain/sec-watch.js); off unless TRADE_SEC_WATCHLIST=on.
     ctx.secWatch = require('./domain/sec-watch').createSecWatch({ store, config, fetchImpl, log });
-    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, secWatch: ctx.secWatch, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, secWatch: ctx.secWatch, archive: ctx.archive, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's API as OpenAPI 3.1, generated from the contracts (openvibe-contracts)
@@ -295,6 +297,7 @@ async function createApp(opts = {}) {
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/games').createGamesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/congress').createCongressApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/changes').createChangesApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/archive').createArchiveApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/portfolios').createPortfoliosApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/releases').createReleasesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
