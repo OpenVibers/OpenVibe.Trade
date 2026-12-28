@@ -7,8 +7,13 @@
  * marked and sorted by its filing day, and NONE / N/A / '-' as a ticker is null (or the instrument's, by CIK).
  */
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { boot, check, done } = require('./helpers/boot');
+const { createTestDb } = require('openvibe-sdk/testing');
 const { tickerOf } = require('../server/domain/form4');
+const { MIGRATIONS } = require('../server/db');
 
 const DAY = '2026-12-20';
 const ACC = (i) => `0000000${String(100 + (i % 40)).padStart(3, '0')}-26-${String(i % 40).padStart(6, '0')}`;
@@ -168,6 +173,23 @@ const ISO_S = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
             .all(...JSON.parse(Buffer.from(cursor.slice(1), 'base64url').toString()))).map((x) => x['QUERY PLAN']).join('\n'); });
         assert.match(plan, /Index Scan using trade_insider_rows_feed/, plan);
         assert.doesNotMatch(plan, /Sort/, plan);
+    });
+
+    await check('the cursor index migration applies on a database that already ran the acceptance-time migrations', async () => {
+        // The runner refuses a migration numbered below one already applied, and 0022/0023 (SEC times in UTC, 12-28)
+        // are applied wherever main runs. The database gets the files numbered below this migration and those two.
+        const mine = fs.readdirSync(MIGRATIONS).find((f) => /^\d+_insiders_cursor\.sql$/.test(f));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trade-cursor-'));
+        const before = new Set(['0022_accepted_zone.sql', '0023_accepted_at_new_york.sql', ...fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql') && f < mine)]);
+        for (const f of before) fs.copyFileSync(path.join(MIGRATIONS, f), path.join(dir, f));
+        const tdb = await createTestDb({ migrations: dir, store: process.env.TRADE_TEST_STORE || 'pglite', service: 'trade' });
+        try {
+            fs.copyFileSync(path.join(MIGRATIONS, mine), path.join(dir, mine));
+            const { createDb } = require('openvibe-sdk/db');
+            const owner = tdb.directUrl ? createDb({ url: tdb.directUrl, service: 'trade-test-owner', max: 1, log: { log() {}, warn() {}, error() {} } }) : tdb.db;
+            try { await owner.migrate({ dir, log: { log() {}, warn() {}, error() {} } }); } finally { if (owner !== tdb.db) await owner.close(); }
+            assert.ok(await tdb.db.prepare(`SELECT 1 FROM pg_indexes WHERE indexname = 'trade_insider_rows_feed'`).get(), 'the feed index exists');
+        } finally { await tdb.close(); fs.rmSync(dir, { recursive: true, force: true }); }
     });
 
     await t.close();

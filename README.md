@@ -170,7 +170,7 @@ Trade shows only what a source stated:
   (`.json`), `/signals` (`.json`), an Insiders section on each company page; API `/api/v1/people?q=`,
   `/api/v1/people/:cik`, `/api/v1/people/movers`, `/api/v1/insiders`, `/api/v1/signals`. `TRADE_INSIDERS=off` stops it.
   Rows and signals carry `accepted_at` (SEC) and `first_seen_at` (Trade), UTC, null when not known; the lists page by
-  `cursor=` (each answer's `next`, over the whole sort key, migration `0021`) and the API takes `since=<ISO time>`. A
+  `cursor=` (each answer's `next`, over the whole sort key, migration `0024`) and the API takes `since=<ISO time>`. A
   trade dated after its own filing keeps its date, gets `date_suspect: true` and sorts by the filing day; a ticker such
   as NONE, N/A or '-' is null (or the instrument's, by CIK).
 - **Markets** (12-04; `domain/markets.js`, `clients/coingecko.js`, migration `0012`): every 5 minutes the top 100 coins

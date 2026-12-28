@@ -46,7 +46,7 @@ function readCursor(kind, text) {
     if (!Array.isArray(key) || !CURSORS[kind](key)) throw new ApiError(400, 'cursor.invalid', 'cursor is not one this list returned as next');
     return key;
 }
-// The insiders' sort key in SQL (migration 0021 indexes exactly these expressions).
+// The insiders' sort key in SQL (migration 0024 indexes exactly these expressions).
 const ROW_DAY = "COALESCE(LEAST(r.tx_date, r.filed), '')";
 const ROW_COLS = [ROW_DAY, 'COALESCE(r.accepted_at, 0)', 'r.accession', 'r.person_id', 'r.seq'];
 const ROW_FROM = `trade_insider_rows r JOIN trade_people p ON p.id = r.person_id
