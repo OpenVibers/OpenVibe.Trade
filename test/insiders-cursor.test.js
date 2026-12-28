@@ -101,7 +101,8 @@ const ISO_S = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
             href = ((html.match(/href="(\/insiders\?[^"]*cursor=[^"]+)">Older trades/) || [])[1] || '').replace(/&amp;/g, '&');
         }
         assert.match(html, /href="\/insiders\?side=buys&amp;cursor=i[A-Za-z0-9_-]+">Older trades/);
-        assert.match(html, /2062-03-01<\/time> <small>Later than its filing on 2026-12-20: likely a typo, listed by the filing date\.<\/small>/);
+        // The filing day in the sentence is a <time> too, as every date a page prints (test/pages-say-where-they-sit.test.js).
+        assert.match(html, /2062-03-01<\/time> <small>Later than its filing on <time datetime="2026-12-20">2026-12-20<\/time>: likely a typo, listed by the filing date\.<\/small>/);
     });
 
     await check('since= keeps rows first seen at or after it; a bad value answers 400', async () => {
