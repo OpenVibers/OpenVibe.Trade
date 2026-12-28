@@ -15,7 +15,16 @@
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
+function createWorker({ config, sync, documents = null, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
+    async function syncTick() {
+        const result = await sync.run();
+        // Read only evidenced SEC documents after the Sources page transaction committed. One bounded batch
+        // shares EDGAR's paced client; a failed enrichment never prevents the next Sources sync.
+        if (result && result.ok && documents && config.sec && config.sec.enabled) {
+            try { await documents.enrich8k(); } catch (err) { log.warn('[Trade] 8-K metadata:', err.message); }
+        }
+        return result;
+    }
     let fundsTimer = null;
     let fundsRunning = false;
     /** Funds (domain/funds.js): a few managers' newest 13F reports. */
@@ -167,6 +176,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
     }
 
     return {
+        syncTick,
         freshnessTick,
         briefsTick,
         insidersTick,
@@ -181,9 +191,9 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         start() {
             if (!config.worker.enabled) return;
             if (sync.enabled) {
-                syncTimer = setInterval(() => sync.run().catch(() => {}), config.sources.syncIntervalMs);
+                syncTimer = setInterval(() => syncTick().catch(() => {}), config.sources.syncIntervalMs);
                 syncTimer.unref();
-                setTimeout(() => sync.run().catch(() => {}), 2000).unref();
+                setTimeout(() => syncTick().catch(() => {}), 2000).unref();
             }
             freshTimer = setInterval(freshnessTick, config.worker.freshnessIntervalMs);
             freshTimer.unref();

@@ -8,6 +8,7 @@
  * requests a second. Requests here are spaced TRADE_INSIDERS_MIN_INTERVAL_MS apart (250 ms by default), so this and
  * the XBRL facts client (1 a second) stay well under it together.
  */
+const { is8k, parseItemCodes } = require('../domain/sec-items');
 const OWNERSHIP = /^(3|4|5)(\/A)?$/;
 const MAX_TEXT = 4 * 1024 * 1024;
 
@@ -25,7 +26,7 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
         chain = run.catch(() => {});
         return run;
     }
-    const get = (url, { max = MAX_TEXT, okMissing = false } = {}) => spaced(async () => {
+    const get = (url, { max = MAX_TEXT, okMissing = false, headerOnly = false } = {}) => spaced(async () => {
         const res = await fetchImpl(url, { headers: { 'User-Agent': config.sec.userAgent, Accept: '*/*' }, signal: AbortSignal.timeout(30_000), redirect: 'error' });
         // SEC answers 403, not 404, for an index that does not exist (a holiday): a missing day, unless the body says it
         // is the fair-access block (undeclared tool, rate threshold), which stays an error.
@@ -35,6 +36,24 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
             if (!/undeclared automated tool|request rate threshold|exceeded/i.test(body)) return null;
         }
         if (!res.ok) throw new Error(`SEC answered ${res.status}`);
+        if (headerOnly && res.body && typeof res.body.getReader === 'function') {
+            // The header is at the start of the complete submission; stop once it has arrived.
+            // Do not download an entire 8-K with its potentially large exhibits for metadata alone.
+            const reader = res.body.getReader(), decoder = new TextDecoder();
+            let text = '', bytes = 0;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    bytes += value.byteLength;
+                    text += decoder.decode(value, { stream: true });
+                    const end = text.indexOf('</SEC-HEADER>');
+                    if (end >= 0 && Buffer.byteLength(text.slice(0, end + 13)) <= max) return text.slice(0, end + 13);
+                    if (bytes > max) throw new Error('SEC filing header too large');
+                }
+                throw new Error('SEC filing header unavailable');
+            } finally { await reader.cancel().catch(() => {}); }
+        }
         const text = await res.text();
         if (text.length > max) throw new Error('SEC answered more than expected');
         return text;
@@ -91,13 +110,15 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
         const doc = JSON.parse(await get(`https://data.sec.gov/submissions/CIK${c}.json`, { max: 32 * 1024 * 1024 }));
         const r = (doc.filings && doc.filings.recent) || {};
         const out = [];
-        for (let i = 0; i < (r.form || []).length; i++) out.push({ accession: r.accessionNumber[i], form: r.form[i], filed: r.filingDate[i], period: r.reportDate ? r.reportDate[i] || null : null });
+        for (let i = 0; i < (r.form || []).length; i++) out.push({ accession: r.accessionNumber[i], form: r.form[i], filed: r.filingDate[i], period: r.reportDate ? r.reportDate[i] || null : null, ...(is8k(r.form[i]) ? { items: parseItemCodes(r.items && r.items[i]) } : {}) });
         return { name: String(doc.name || ''), recent: out };
     }
     const dirOf = (cik, accession) => {
         if (!/^\d{1,10}$/.test(String(Number(cik))) || !/^\d{10}-\d{2}-\d{6}$/.test(String(accession))) throw new Error('not a filing');
         return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${String(accession).replace(/-/g, '')}`;
     };
+    // The canonical complete submission includes its header; only the header's item metadata is retained.
+    const filingHeader = (cik, accession) => get(`${dirOf(cik, accession)}/${accession}.txt`, { max: 256 * 1024, headerOnly: true });
     async function files(cik, accession) {
         const doc = JSON.parse(await get(`${dirOf(cik, accession)}/index.json`, { max: 1024 * 1024 }));
         return ((doc.directory && doc.directory.item) || []).map((i) => String(i.name || ''));
@@ -107,7 +128,7 @@ function createEdgar({ config, fetchImpl = globalThis.fetch, now = () => Date.no
         return get(`${dirOf(cik, accession)}/${name}`, { max: 64 * 1024 * 1024 });
     };
 
-    return { recent, daily, submission, filings, files, file };
+    return { recent, daily, submission, filings, filingHeader, files, file };
 }
 
 module.exports = { createEdgar, OWNERSHIP };
