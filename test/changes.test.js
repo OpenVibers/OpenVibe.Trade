@@ -117,6 +117,31 @@ const rowsOf = (j) => Object.values(j).find((v) => Array.isArray(v));   // how o
             }
         });
 
+        await check('a parameter /changes does not know answers 400 by name (known-params), so a typo is not read as a filter', async () => {
+            const r = await get('?symbl=NVDA&wait=1');
+            assert.strictEqual(r.status, 400);
+            assert.strictEqual(r.json().code, 'query.unknown_parameter');
+            assert.deepStrictEqual(r.json().unknown, ['symbl']);
+            assert.deepStrictEqual(r.json().known, ['after', 'kinds', 'symbols', 'limit', 'wait']);
+            assert.strictEqual(changes.waiting(), 0, 'and it is not held');
+            assert.strictEqual((await get('?after=&kinds=insider&symbols=TSLA&limit=1&wait=0&utm_source=x')).status, 200);
+        });
+
+        await check('a bad service token is refused (401), never read as anonymous; a good one, a person and no one read', async () => {
+            for (const bad of [
+                t.network.signService({ sub: 'svc:feed', aud: ['openvibe.events'], cap: [] }),
+                `${t.network.serviceToken('feed', []).slice(0, -6)}AAAAAA`,
+            ]) {
+                const r = await get('?limit=1', { as: bad });
+                assert.strictEqual(r.status, 401, r.text);
+                assert.match(r.headers.get('content-type'), /problem\+json/);
+                assert.ok(!r.text.includes('"changes"'), 'no rows');
+            }
+            assert.strictEqual((await get('?limit=1', { as: t.network.serviceToken('feed', []) })).status, 200);
+            assert.strictEqual((await get('?limit=1', { as: t.alice })).status, 200);
+            assert.strictEqual((await get('?limit=1')).status, 200);
+        });
+
         await check('a revised filing is a new row that corrects the last; a filing Sources removed is no longer listed', async () => {
             const before = (await get('?limit=500')).json();
             await filing({ source_item_id: 'itm_1', source_revision: 2, title: 'NVIDIA CORP 8-K (amended)' });
@@ -228,6 +253,16 @@ const rowsOf = (j) => Object.values(j).find((v) => Array.isArray(v));   // how o
             assert.ok(Date.now() - t1 < 2_000);
             assert.deepStrictEqual(r.json().changes, []);
             assert.strictEqual(changes.hold('127.0.0.1'), null);
+        });
+        await check('at shutdown a client between a wake and its next wait is answered at once, not at the end of its wait', async () => {
+            const other = require('../server/domain/changes').createChanges({ store: t.ctx.store });
+            const place = other.hold('127.0.0.2');
+            other.stop();   // while the route reads the page after a wake: no wait is pending to settle
+            const t1 = Date.now();
+            assert.strictEqual(await place.next(await head(), 10_000), 'stopped');
+            assert.ok(Date.now() - t1 < 2_000, `answered after ${Date.now() - t1} ms`);
+            place.release();
+            assert.strictEqual(other.waiting(), 0);
         });
     } finally {
         await t.close();

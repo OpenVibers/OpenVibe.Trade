@@ -137,6 +137,8 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
             next(cursor, ms) {
                 return new Promise((resolve) => {
                     if (!held.has(p)) return resolve(stopped ? 'stopped' : 'gone');
+                    // Stopped between a wake and this wait (the route was reading the page): answer now, not in ms.
+                    if (stopped) return resolve('stopped');
                     if (ms <= 0) return resolve('timeout');
                     p.at = parseCursor(cursor);
                     p.resolve = resolve;

@@ -23,7 +23,9 @@ function createChangesApi(ctx) {
     const router = express.Router();
     const problem = (req, res, status, code, detail, extra) => contracts.http.sendProblem(res, status, code, { detail, ctx: req.ov, extra });
 
-    define(router, 'get', '/changes', 'listChanges', async (req, res, next) => {
+    // Anyone may read; a request presenting a service token is judged on it: a bad one answers 401, never anonymous
+    // (auth/viewer.js). On this route only, so the routers mounted after it on /api/v1 are not touched.
+    define(router, 'get', '/changes', 'listChanges', ctx.viewers.middleware(), async (req, res, next) => {
         const one = (name) => (Array.isArray(req.query[name]) ? null : req.query[name]);
         for (const name of ['after', 'kinds', 'symbols', 'limit', 'wait']) {
             if (Array.isArray(req.query[name])) return problem(req, res, 400, 'query.repeated_parameter', `${name} is given once`);
