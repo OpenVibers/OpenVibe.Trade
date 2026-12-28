@@ -165,7 +165,8 @@ Trade shows only what a source stated:
   grants, exercises, gifts, 10b5-1 plans), what they hold after each, an automatic portfolio (common stock priced by the
   last price an insider reported, labelled so), and signals: a sale over $1M, 25 % or more of a stake sold in 30 days,
   the first sale in two years, three or more insiders selling within 14 days, a buy of $50k or more with their own money.
-  Names, CIKs and roles only: no address is read. Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
+  Names, CIKs and roles only: no address is read. The header's acceptance time is New York time without a zone and is
+  stored in UTC (`domain/sec-time.js`; migration `0023` corrected rows stored before 12-28 as if it were UTC). Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
   (`.json`), `/signals` (`.json`), an Insiders section on each company page; API `/api/v1/people?q=`,
   `/api/v1/people/:cik`, `/api/v1/people/movers`, `/api/v1/insiders`, `/api/v1/signals`. `TRADE_INSIDERS=off` stops it.
 - **Markets** (12-04; `domain/markets.js`, `clients/coingecko.js`, migration `0012`): every 5 minutes the top 100 coins
