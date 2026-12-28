@@ -2,7 +2,11 @@
 /**
  * Congress (12-04; domain/congress.js, render/congress.js):
  *   GET /congress (?side=P|S, ?chamber=house|senate, ?page=), /congress/:id-:slug(.json)   the trades; one member's
- *   GET /api/v1/congress/trades (?side, ?chamber, ?symbol, ?member, ?sort=traded|filed, ?limit, ?offset)
+ *   GET /api/v1/congress/trades (?side, ?chamber, ?symbol, ?member, ?sort=traded|filed, ?limit, ?offset, ?before=YYYY-MM-DD, ?cursor=)
+ *       `next` is the cursor of the page after (null at the end): every row once, also when new ones arrive between pages.
+ *       before= is the day the sort is by (traded_on, or filed with sort=filed): only rows before it.
+ *       as_of=<ISO time>: only trades from reports read by then, as they read then (http/as-of.js), with first_seen_at
+ *       and changed_since.
  *   GET /api/v1/congress/members (?days, ?chamber), /api/v1/congress/members/:id, /api/v1/congress/popular (?days)
  *   GET /api/v1/congress/late (?days)   members who reported trades more than 45 days after making them
  * Information only (ADR-025).
@@ -13,10 +17,14 @@ const { define } = require('./routes');
 const views = require('../render/congress');
 const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
+const { readCursor } = require('../domain/congress');
+const { asOfParam } = require('./as-of');
+const { asApiError } = require('./errors');
 
 const PER_PAGE = 50;
 const sideOf = (v) => (v === 'P' || v === 'S' ? v : '');
 const chamberOf = (v) => (v === 'house' || v === 'senate' ? v : '');
+const realDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
 function createCongressPages(ctx) {
     const { congress, instruments, common, urls } = ctx;
@@ -74,9 +82,17 @@ function createCongressApi(ctx) {
         if (symbol && !/^[A-Za-z0-9.-]{1,16}$/.test(symbol)) return problem(res, 400, 'symbol is a ticker');
         const member = req.query.member == null ? null : Number(req.query.member);
         if (member != null && !(Number.isInteger(member) && member > 0)) return problem(res, 400, 'member is a member id');
+        const sort = req.query.sort === 'filed' ? 'filed' : 'traded';
+        const before = req.query.before == null ? null : String(req.query.before);
+        if (before != null && !realDay(before)) return problem(res, 400, 'before is a day, like 2026-11-01');
+        const cursor = req.query.cursor == null ? null : readCursor(String(req.query.cursor), sort);
+        if (req.query.cursor != null && !cursor) return problem(res, 400, `cursor is not one this list gave out for sort=${sort}: start again without it, or pass the "next" of the page before`);
+        let asOf;
+        try { asOf = await asOfParam(req.query, ctx.store); } catch (err) { const e = asApiError(err); if (!e || e.status !== 400) throw err; return problem(res, 400, e.message); }
         res.set('Cache-Control', 'public, max-age=300');
-        res.json({ data: await congress.recent({ side: sideOf(req.query.side), chamber: chamberOf(req.query.chamber), symbol, member, sort: req.query.sort === 'filed' ? 'filed' : 'traded',
-            limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200), offset: Math.max(parseInt(req.query.offset, 10) || 0, 0) }) });
+        const page = await congress.page({ side: sideOf(req.query.side), chamber: chamberOf(req.query.chamber), symbol, member, sort, before, cursor, asOf,
+            limit: Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 200), offset: Math.max(parseInt(req.query.offset, 10) || 0, 0) });
+        res.json({ data: page.data, next: page.next });
     });
     define(router, 'get', '/congress/members', 'listCongressMembers', async (req, res) => {
         res.set('Cache-Control', 'public, max-age=300');

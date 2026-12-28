@@ -137,6 +137,8 @@ async function createApp(opts = {}) {
     ctx.house = opts.house || require('./clients/house').createHouse({ config, fetchImpl });
     ctx.senate = opts.senate !== undefined ? opts.senate : (config.congress && config.congress.senate === false ? null : require('./clients/senate').createSenate({ config, fetchImpl }));
     ctx.congress = require('./domain/congress').createCongress({ store, house: ctx.house, senate: ctx.senate, log, years: config.congress ? config.congress.years : 2 });
+    // One list of everything new (domain/changes.js; GET /api/v1/changes), with waiting for the next row.
+    ctx.changes = require('./domain/changes').createChanges({ store, config: config.changes, abs: (p) => ctx.urls.abs(p) });
     ctx.briefs = require('./domain/briefs').createBriefs({ store, config, ctx, ai: ctx.ai, log });
     // The market-wide brief (domain/market-briefs.js), through the same OpenVibe.AI seam.
     ctx.marketBriefs = require('./domain/market-briefs').createMarketBriefs({ store, config, ctx, ai: ctx.ai, log });
@@ -154,7 +156,7 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
@@ -291,12 +293,15 @@ async function createApp(opts = {}) {
         if (timer.unref) timer.unref();
         app.locals.sharingTimer = timer;
     }
+    // A public list's unknown query parameter answers 400 by name (http/known-params.js), before any router reads the query.
+    app.use('/api/v1', require('./http/known-params').knownParams());
     // People (12-04): insiders' holdings, trades and signals, as JSON (before the API's own not-found answer).
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/funds').createFundsApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/games').createGamesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/congress').createCongressApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/changes').createChangesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/portfolios').createPortfoliosApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/releases').createReleasesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));

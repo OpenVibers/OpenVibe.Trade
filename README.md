@@ -42,7 +42,7 @@ The nine charter tables (roadmap §15.13) live in Trade's own PostgreSQL databas
 | `trade_watchlists` | Private, one owner (`usr_…`). |
 | `trade_watchlist_items` | Instruments on a watchlist, with an optional note. |
 | `trade_market_observations` | Value (the decimal exactly as stated), unit, currency, period, `observed_at`, source key, Sources item, source URL, the source's own reference, `retrieved_at`, optional `max_age_sec`, who recorded it. **Immutable** (triggers abort UPDATE and DELETE); unique per `(source_key, source_ref)`. |
-| `trade_source_documents` | Filings and other documents from Sources items: form type, filer, CIK, accession, URL, the source's own dates, `retrieved_at`, licence/terms notes, removal state. |
+| `trade_source_documents` | Filings and other documents from Sources items: form type, filer, CIK, accession, URL, the source's own dates, `retrieved_at`, licence/terms notes, removal state, and SEC 8-K item numbers when stated. |
 | `trade_alert_rules` | `threshold` (metric, above/below, threshold, unit, currency), `filing_type` (form types) or `new_document`, one owner. |
 | `trade_alert_deliveries` | One row per `(rule, trigger kind, trigger id)` under a UNIQUE key — the idempotency of alerts. |
 | `trade_context_revisions` | `openvibe-publishing/revisions` (prefix `trade_context`): immutable revisions of an instrument's context with authorship, `as_of` and citations of Trade's documents and observations. |
@@ -165,9 +165,14 @@ Trade shows only what a source stated:
   grants, exercises, gifts, 10b5-1 plans), what they hold after each, an automatic portfolio (common stock priced by the
   last price an insider reported, labelled so), and signals: a sale over $1M, 25 % or more of a stake sold in 30 days,
   the first sale in two years, three or more insiders selling within 14 days, a buy of $50k or more with their own money.
-  Names, CIKs and roles only: no address is read. Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
+  Names, CIKs and roles only: no address is read. The header's acceptance time is New York time without a zone and is
+  stored in UTC (`domain/sec-time.js`; migration `0023` corrected rows stored before 12-28 as if it were UTC). Pages `/people`, `/p/<CIK>-<name>` (and `.json`), `/insiders`
   (`.json`), `/signals` (`.json`), an Insiders section on each company page; API `/api/v1/people?q=`,
   `/api/v1/people/:cik`, `/api/v1/people/movers`, `/api/v1/insiders`, `/api/v1/signals`. `TRADE_INSIDERS=off` stops it.
+  Rows and signals carry `accepted_at` (SEC) and `first_seen_at` (Trade), UTC, null when not known; the lists page by
+  `cursor=` (each answer's `next`, over the whole sort key, migration `0024`) and the API takes `since=<ISO time>`. A
+  trade dated after its own filing keeps its date, gets `date_suspect: true` and sorts by the filing day; a ticker such
+  as NONE, N/A or '-' is null (or the instrument's, by CIK).
 - **Markets** (12-04; `domain/markets.js`, `clients/coingecko.js`, migration `0012`): every 5 minutes the top 100 coins
   by market cap and gold and silver (priced by PAX Gold and Kinesis Silver, tokens backed one to one by a troy ounce,
   and labelled so) are read from CoinGecko's public API (`TRADE_COINGECKO_KEY` optional): the latest quote per
@@ -235,6 +240,18 @@ Trade shows only what a source stated:
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
   shown on their page. `TRADE_CONGRESS=off` stops it.
+- **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0025`):
+  `GET /api/v1/changes?after=<cursor>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25`.
+  Filings, insider rows, signals and Congress trades in the order Trade stored them, each with `cursor`,
+  `first_seen_at`, `published_at`, `kind`, `symbol`, `cik`, `form`, `items`, `title`, `url`, `source`, `corrects`; no
+  price. Triggers write `trade_changes` in the same transaction as each row, with that transaction's id; the list is
+  read in (transaction, row) order and only below the oldest transaction still running, so a cursor never skips a row
+  that commits late. A long write transaction anywhere on the server delays the list, never loses from it. Without
+  `after`: the newest rows and the cursor to go on from; a malformed or unknown cursor answers 400, one older than the
+  90 days kept answers 410 with `history_begins`. `wait` (up to 25 s) answers the moment a row arrives: one check a
+  second per process while anyone waits, at most `TRADE_CHANGES_WAITING` (500) waiting and
+  `TRADE_CHANGES_WAITING_PER_ADDRESS` (4) from one address, past that an ordinary answer at once. With `wait` an answer
+  is `no-store`; without it `public, max-age=5` with an ETag. The migration filled the last 14 days.
 
 ### Routes (server-rendered, useful without JavaScript)
 
@@ -387,6 +404,20 @@ services need to call Trade, is under [Grants the Network must hold](#grants-the
 - **SEC EDGAR** (`data.sec.gov`, read directly, no key): XBRL company facts, public domain. Fair access: the
   User-Agent `TRADE_SEC_USER_AGENT` names us and a contact; requests are spaced `TRADE_SEC_MIN_INTERVAL_MS` (1 s)
   apart, at most `TRADE_SEC_PER_TICK` companies a tick. `TRADE_SEC_FACTS=off` turns it off.
+  **Public filings metadata:** `GET /api/v1/documents?form=8-K&limit=50` orders by `first_seen_at`
+  descending then document id descending; `next` contains both keys (pass it as `cursor`),
+  and `item=2.02` filters before paging. Each row has the symbol, CIK, published/first-seen dates,
+  SEC URL, title, `items` numbers and corresponding plain `item_names`, or null while items are unknown. Company pages show the same names. This is informational,
+  not a recommendation. Sources' removals still win. The existing sync worker enriches at most four
+  unknown filed rows per tick using the same paced EDGAR client (no outbound calls in the public read):
+  SEC submissions' public `items` column first, then the filing's header. Failures remain unknown and
+  retry after an hour. No AI or filing-body inference. `TRADE_SEC_FACTS=off` also turns off this
+  enrichment. [SEC API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces),
+  [reuse policy](https://www.sec.gov/about/webmaster-frequently-asked-questions), and
+  [fair access](https://www.sec.gov/about/developer-resources): public filings may be reused; use an
+  identifying User-Agent and no more than ten requests per second total. The SDK `sec-edgar` data-rights
+  entry permits storage and pass-on. Test fixtures record the metadata-only Apple accession
+  0001140361-26-042798 (filed 2026-11-09), from its official submissions JSON and complete filing header.
 
 ### Grants the Network must hold
 
@@ -548,8 +579,8 @@ First install (done once; kept for a rebuild):
 Part of the [OpenVibe network](https://openvibe.network). Built in the open by [OpenVibers](https://github.com/OpenVibers).
 
 <!-- versions:start -->
-- openvibe-contracts: v0.515.0
-- openvibe-sdk: v0.261.0
-- openvibe-shared: v4.556.0
+- openvibe-contracts: v0.516.0
+- openvibe-sdk: v0.262.0
+- openvibe-shared: v4.558.0
 - openvibe-publishing: v1.18.0
 <!-- versions:end -->

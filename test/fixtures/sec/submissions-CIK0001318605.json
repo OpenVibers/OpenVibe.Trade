@@ -1,0 +1,23 @@
+{
+ "cik": "0001318605",
+ "name": "Tesla, Inc.",
+ "filings": {
+  "recent": {
+   "accessionNumber": [
+    "0001972928-26-000001"
+   ],
+   "filingDate": [
+    "2026-01-12"
+   ],
+   "acceptanceDateTime": [
+    "2026-01-13T00:04:08.000Z"
+   ],
+   "form": [
+    "4"
+   ],
+   "primaryDocument": [
+    "xslF345X05/edgardoc.xml"
+   ]
+  }
+ }
+}

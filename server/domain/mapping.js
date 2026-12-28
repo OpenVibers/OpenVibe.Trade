@@ -27,6 +27,7 @@
  *   skip          everything else, with a reason (counted in the sync state, never guessed at).
  */
 const { parseTime, parseDecimal, iso } = require('./helpers');
+const { is8k, parseItemCodes } = require('./sec-items');
 
 const SEC_PATH_RE = /^https?:\/\/(?:www\.)?sec\.gov\/Archives\/edgar\/data\/(\d{1,10})\/(\d{18})(?:\/|$)/i;
 const FORM_RE = /^[A-Z0-9][A-Z0-9 \-/.]{0,19}$/;
@@ -146,9 +147,10 @@ function mapItem(item) {
     const sec = item.canonical_url ? SEC_PATH_RE.exec(item.canonical_url) : null;
     if (sec) {
         const cik = sec[1].padStart(10, '0');
+        const form = formType(item.summary) || formType(f.form_type);
         return {
             type: 'document', keys: { cik, symbol: keys.symbol },
-            document: { ...base, kind: 'filing', form_type: formType(item.summary) || formType(f.form_type), filer_name: filerName(item.title), cik, accession: accessionOf(sec[2]) },
+            document: { ...base, kind: 'filing', form_type: form, filer_name: filerName(item.title), cik, accession: accessionOf(sec[2]), item_codes: is8k(form) && item.source_key === 'sec-xbrl-filings' ? parseItemCodes(f.items) : null },
         };
     }
     if (keys.cik || keys.symbol) {
