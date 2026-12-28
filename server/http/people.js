@@ -8,7 +8,8 @@
  *   GET /signals[.json]?kind=&before=&cursor=     signals from the filings
  *   GET /api/v1/people?q=  /api/v1/people/:cik  /api/v1/people/movers?side=&days=  /api/v1/insiders  /api/v1/signals
  *   Lists page by `cursor=` (each answer's `next`, null at the end; a malformed one is a 400); the API also takes
- *   `since=<ISO time>`: only rows first seen at or after it.
+ *   `since=<ISO time>`: only rows first seen at or after it, and `as_of=<ISO time>`: the list as Trade knew it then
+ *   (http/as-of.js), each row with `changed_since`.
  *
  * Information only (ADR-025): nothing here places or takes an order. Handler names say what is shown.
  */
@@ -18,29 +19,12 @@ const { define } = require('./routes');
 const { ApiError, asApiError } = require('./errors');
 const views = require('../render/people');
 const { symbolsOf } = require('../render/tickers');
+const { timeParam, asOfParam } = require('./as-of');
 const { STYLES } = views;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ['big_sale', 'stake_sold', 'first_sale', 'cluster_selling', 'own_money_buy'];
 
-const ISO_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,6})?)?(?:Z|[+-](\d{2}):(\d{2})))?$/;
-const daysIn = (y, m) => (m === 2 ? ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28) : [4, 6, 9, 11].includes(m) ? 30 : 31);
-/**
- * since=<ISO time> → ms; absent → null; anything else is refused. A time needs its zone (Z or an offset).
- * Every field is checked as written before Date.parse, which rolls a day or hour that does not exist into the next
- * (2026-02-31T10:00:00Z would be March 3, 24:00 the next day): the calendar day, leap years included, is the one in
- * the text whatever the offset; hours 00-23, minutes and seconds 00-59, an offset up to 23:59.
- */
-function sinceOf(query) {
-    if (query.since === undefined) return null;
-    const v = String(query.since);
-    const m = ISO_RE.exec(v);
-    const [y, mo, d, h = 0, mi = 0, s = 0, oh = 0, om = 0] = m ? m.slice(1).map((x) => (x === undefined ? undefined : Number(x))) : [];
-    const real = m && mo >= 1 && mo <= 12 && d >= 1 && d <= daysIn(y, mo) && h <= 23 && mi <= 59 && s <= 59 && oh <= 23 && om <= 59;
-    const ms = real ? Date.parse(m[4] === undefined ? `${v}T00:00:00Z` : v) : NaN;
-    if (!Number.isFinite(ms)) throw new ApiError(400, 'since.invalid', 'since is an ISO time with its zone, such as 2026-12-27T14:30:00Z');
-    return ms;
-}
 const cursorParam = (query) => (query.cursor === undefined ? null : String(query.cursor));
 // The day a row sorts by (a trade dated after its own filing sorts by the filing): what before= compares.
 const sortDay = (r) => (r.date_suspect ? r.filed : r.date);
@@ -182,7 +166,7 @@ function createPeopleApi(ctx) {
     define(router, 'get', '/insiders', 'listInsiderTrades', refusing(async (req, res) => {
         const f = filterOf(req.query);
         const { rows, next } = await people.feedPage({ codes: f.codes, symbol: f.symbol, minUsd: Number(req.query.min_usd) > 0 ? Number(req.query.min_usd) : f.min, before: f.before,
-            cursor: cursorParam(req.query), since: sinceOf(req.query), limit: Math.min(200, Number(req.query.limit) || 50) });
+            cursor: cursorParam(req.query), since: timeParam(req.query, 'since'), asOf: await asOfParam(req.query, ctx.store), limit: Math.min(200, Number(req.query.limit) || 50) });
         res.json({ data: rows, next, next_before: rows.length ? sortDay(rows[rows.length - 1]) : null });
     }));
     define(router, 'get', '/news', 'listNews', async (req, res) => {
@@ -190,8 +174,8 @@ function createPeopleApi(ctx) {
     });
     define(router, 'get', '/signals', 'listSignals', refusing(async (req, res) => {
         const kinds = String(req.query.kind || '').split(',').filter((k) => KINDS.includes(k));
-        const { list, next } = await people.signalPage({ kinds, before: DAY_RE.test(String(req.query.before || '')) ? req.query.before : null, cursor: cursorParam(req.query), since: sinceOf(req.query),
-            limit: Math.min(200, Number(req.query.limit) || 50) });
+        const { list, next } = await people.signalPage({ kinds, before: DAY_RE.test(String(req.query.before || '')) ? req.query.before : null, cursor: cursorParam(req.query), since: timeParam(req.query, 'since'),
+            asOf: await asOfParam(req.query, ctx.store), limit: Math.min(200, Number(req.query.limit) || 50) });
         res.json({ data: list, next });
     }));
     return router;

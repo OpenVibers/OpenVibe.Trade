@@ -14,6 +14,9 @@
  */
 const { ymd } = require('../clients/house');
 const { textOf } = require('../clients/senate');
+const { versionJoin, restored } = require('../http/as-of');
+
+const iso = (ms) => (ms == null ? null : new Date(Number(ms)).toISOString().replace(/\.\d{3}Z$/, 'Z'));
 
 const INDEX_EVERY_MS = 3 * 3_600_000;
 const RETRY_MS = 6 * 3_600_000;
@@ -295,10 +298,13 @@ function createCongress({ store, house = null, senate = null, log = console, yea
 
     // The order of each sort, every key of it: the first two dates, then the report and its row, so a row has one place.
     const ORDER = { traded: ['t.traded_on', 'f.filed'], filed: ['f.filed', 't.traded_on'] };
-    async function select({ limit, offset = 0, side = '', symbol = '', member = null, sort = 'traded', chamber = '', before = null, after = null } = {}) {
+    // asOf ({ at, kept }, http/as-of.js): only the trades of reports read by then, each as it read then. A trade is
+    // written once and never rewritten so far, so nothing before the kept versions can have changed.
+    async function select({ limit, offset = 0, side = '', symbol = '', member = null, sort = 'traded', chamber = '', before = null, after = null, asOf = null } = {}) {
         const [k1, k2] = ORDER[sort] || ORDER.traded;
         const where = ['t.traded_on IS NOT NULL'];
         const args = [];
+        if (asOf) { where.push(`f.status = 'read' AND f.read_at <= ?`); args.push(asOf.at); }
         sideWhere(side, where);
         if (CHAMBERS.has(chamber)) { where.push('m.chamber = ?'); args.push(chamber); }
         if (symbol) { where.push('t.symbol = ?'); args.push(String(symbol).toUpperCase()); }
@@ -309,8 +315,10 @@ function createCongress({ store, house = null, senate = null, log = console, yea
             where.push(`(${k1} < ? OR (${k1} = ? AND (${k2} < ? OR (${k2} = ? AND (t.doc_id < ? OR (t.doc_id = ? AND t.row_no > ?))))))`);
             args.push(a1, a1, a2, a2, after.doc_id, after.doc_id, after.row_no);
         }
-        return await db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY ${k1} DESC, ${k2} DESC, t.doc_id DESC, t.row_no LIMIT ? OFFSET ?`)
-            .all(...args, limit, Math.max(Number(offset) || 0, 0));
+        const rows = await db.prepare(`${asOf ? SELECT.replace(' FROM ', ', f.read_at, ver.as_of_old FROM ') : SELECT}
+            ${asOf ? versionJoin('congress', "t.doc_id || ':' || t.row_no") : ''} WHERE ${where.join(' AND ')}
+            ORDER BY ${k1} DESC, ${k2} DESC, t.doc_id DESC, t.row_no LIMIT ? OFFSET ?`).all(...(asOf ? [asOf.at] : []), ...args, limit, Math.max(Number(offset) || 0, 0));
+        return asOf ? rows.map((x) => ({ ...x, as_of: true })) : rows;
     }
     const clamp = (limit) => Math.min(Math.max(Number(limit) || 50, 1), 200);
 
@@ -325,7 +333,8 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         const rows = await select({ ...rest, sort, after: cursor, limit: n + 1 });
         const kept = rows.slice(0, n);
         const last = kept[kept.length - 1];
-        return { data: kept.map(tradeOf), next: rows.length > n ? cursorOf(sort, last) : null };
+        const view = (x) => (x.as_of ? { ...tradeOf(restored(x)), first_seen_at: iso(x.read_at), changed_since: false } : tradeOf(x));
+        return { data: kept.map(view), next: rows.length > n ? cursorOf(sort, last) : null };
     }
 
     /** The members who traded the most in the last `days`, by count, with their purchases and sales. */

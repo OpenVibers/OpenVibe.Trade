@@ -2,7 +2,7 @@
 /**
  * The query parameters each public /api/v1 list reads (12-28). A parameter a list does not know answers 400 with its
  * name and the ones it knows, instead of being ignored: a typo (?symbl=AAPL) or a filter that is not there
- * (?as_of=) no longer looks like an answer to it. Mounted once on /api/v1, before the API routers (app.js).
+ * (?asof=) no longer looks like an answer to it. Mounted once on /api/v1, before the API routers (app.js).
  *
  * Let through without a word: what browsers and links add (utm_*, fbclid, gclid, ref) and a cache-busting `_`.
  * Not checked: pages for people, one item's address (/instruments/:symbol), private lists and anything not below.
@@ -18,8 +18,8 @@ const LISTS = Object.freeze({
     '/people': ['q', 'limit'],
     '/people/movers': ['side', 'days', 'limit'],
     // cursor and since: the insiders and signals cursor (claude/insiders-cursor) reads them.
-    '/insiders': ['side', 'min', 'min_usd', 'symbol', 'before', 'limit', 'cursor', 'since'],
-    '/signals': ['kind', 'before', 'limit', 'cursor', 'since'],
+    '/insiders': ['side', 'min', 'min_usd', 'symbol', 'before', 'limit', 'cursor', 'since', 'as_of'],
+    '/signals': ['kind', 'before', 'limit', 'cursor', 'since', 'as_of'],
     '/news': ['limit'],
     '/quotes': ['kind', 'sort', 'limit'],
     '/history/:symbol': ['range'],
@@ -27,12 +27,12 @@ const LISTS = Object.freeze({
     '/holders/:symbol': [],
     '/games': [],
     '/games/:game': ['sort', 'q', 'limit', 'offset'],
-    '/congress/trades': ['side', 'chamber', 'symbol', 'member', 'sort', 'limit', 'offset', 'before', 'cursor'],
+    '/congress/trades': ['side', 'chamber', 'symbol', 'member', 'sort', 'limit', 'offset', 'before', 'cursor', 'as_of'],
     '/congress/members': ['days', 'chamber'],
     '/congress/late': ['days'],
     '/congress/popular': ['days'],
     '/portfolios/leaderboard': ['limit'],
-    '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait'],
+    '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait', 'as_of'],
 });
 
 const PASS = new Set(['_', 'fbclid', 'gclid', 'ref']);

@@ -22,6 +22,9 @@ const personHref = (p) => `/p/${Number(p.cik)}-${p.slug || 'person'}`;
 const companyHref = (symbol, known) => (hasPage(known, symbol) ? `/i/${encodeURIComponent(symbol)}` : null);
 const company = (symbol, name, known) => (companyHref(symbol, known) ? html`<a href="${companyHref(symbol, known)}">${symbol}</a>` : html`${name || symbol || 'a company'}`);
 const DISCLAIMER = 'From SEC filings as filed. Information only; not investment advice.';
+// What was known at a moment (http/as-of.js): for testing an idea on the past without hindsight.
+const AS_OF = raw('<p>To test an idea on the past: the lists as they stood at a moment, with <code>as_of=</code> on '
+    + '<a href="/api/v1/insiders?as_of=2026-12-01T00:00:00Z">/api/v1/insiders</a> and <a href="/api/v1/signals?as_of=2026-12-01T00:00:00Z">/api/v1/signals</a>.</p>');
 
 function roleWords(r) {
     const parts = [];
@@ -125,7 +128,8 @@ function insidersPage({ rows, filter, next, known = null }) {
 ${filter.symbol ? html`<p>Only ${company(filter.symbol, null, known)} · <a href="${q({ symbol: '' })}">all companies</a></p>` : ''}
 ${rowsTable(rows, { known })}
 ${next ? html`<p><a href="${q({ cursor: next })}">Older trades</a></p>` : ''}
-<p>Feeds: <a href="/insiders.json${filter.side !== 'all' || filter.min || filter.symbol ? q({}).replace('/insiders', '') : ''}">JSON</a></p>`;
+<p>Feeds: <a href="/insiders.json${filter.side !== 'all' || filter.min || filter.symbol ? q({}).replace('/insiders', '') : ''}">JSON</a></p>
+${AS_OF}`;
 }
 
 function signalsPage({ list, kinds, next, known = null }) {
@@ -135,7 +139,8 @@ function signalsPage({ list, kinds, next, known = null }) {
 <p class="lede">When an insider sells a big share of their stake, sells for the first time in years, several sell the same company at once, or one buys with their own money. ${DISCLAIMER}</p>
 <ul class="tr-chips">${KIND_WORDS.map(([k, w]) => html`<li>${(kinds[0] || '') === k ? html`<span aria-current="true">${w}</span>` : html`<a href="${k ? `/signals?kind=${k}` : '/signals'}">${w}</a>`}</li>`)}</ul>
 ${signalList(list, known)}
-${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}cursor=${encodeURIComponent(next)}">Older</a></p>` : ''}`;
+${next ? html`<p><a href="/signals?${kinds[0] ? `kind=${kinds[0]}&` : ''}cursor=${encodeURIComponent(next)}">Older</a></p>` : ''}
+${AS_OF}`;
 }
 
 /** News items as found (title, source, date), each linking out. */
