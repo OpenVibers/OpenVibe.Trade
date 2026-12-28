@@ -34,6 +34,7 @@ const LISTS = Object.freeze({
     '/portfolios/leaderboard': ['limit'],
     '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait', 'as_of'],
     '/documents': ['form', 'item', 'cursor', 'limit'],
+    '/releases': ['from', 'to', 'cursor', 'limit'],
 });
 
 /**
@@ -60,6 +61,8 @@ const ABOUT = Object.freeze({
     range: 'How far back: 1d, 7d, 30d, 1y or all.',
     chamber: 'house or senate.',
     member: 'Only this member (their id).',
+    from: 'Only releases planned at or after this UTC day (YYYY-MM-DD) or ISO time.',
+    to: 'Only releases planned before this UTC day or ISO time.',
     after: 'The "next" of the answer before: only what is newer.',
     kinds: 'Only these kinds, comma-separated: filing, insider, signal, congress.',
     symbols: 'Only these tickers, comma-separated (at most 100).',
