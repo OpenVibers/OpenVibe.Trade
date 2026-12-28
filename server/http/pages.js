@@ -227,7 +227,7 @@ function createPages(ctx) {
         }
         const viewer = req.viewer;
         const signedIn = viewer.kind === 'user' && viewer.subject;
-        const insiders = instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? { ...x, news: await ctx.news.forIssuer(x.issuer_cik).catch(() => []) } : x)).catch(() => null) : null;
+        const insiders = instrument.cik && ctx.people ? await ctx.people.issuer(instrument.cik).then(async (x) => (x && ctx.news ? await ctx.news.forIssuer(x.issuer_cik, 10, 'show').then((n) => ({ ...x, news: n.data, news_left_out: n.left_out }), () => x) : x)).catch(() => null) : null;
         // A failed read is said as such, not shown as "no price"; an archived instrument gets no ticker chart. The quote and its history
         // are both the price: either failing is a failed read, not a broken page. A page saying "just now" is not kept by any cache.
         const price = await (async () => {

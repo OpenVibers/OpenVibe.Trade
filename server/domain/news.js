@@ -9,9 +9,12 @@
  *   due(n)              subjects to search now: a recent signal or a big trade, not searched in the last few hours
  *   searchFor(subject)  one search, its new results kept → { found, kept }
  *   tick(n)             due() then searchFor() each
- *   forPerson(id), forIssuer(cik), forMember(id), recent({ limit })
+ *   forPerson(id), forIssuer(cik), forMember(id), recent({ limit })   → { data, left_out }: what the sites' terms let go out
+ *                       for `use` ('pass_on' unless a page asks for 'show'; domain/news-rights.js)
+ *   undecided()         the sites news came from that nobody has read the terms of, each once, for the staff
  */
 const { newId } = require('./helpers');
+const newsRights = require('./news-rights');
 
 const EVERY_MS = 6 * 3_600_000;
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return null; } };
@@ -90,7 +93,7 @@ function quotePage(title) { const t = String(title || ''); return QUOTE_PAGE.tes
 /** A result worth showing as news: it names its subject and is reporting, not a quote page. */
 function newsworthy(query, title, snippet) { return !quotePage(title) && namesSubject(query, title, snippet); }
 
-function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
+function createNews({ store, ai = null, rights = require('openvibe-sdk/data-rights'), log = console, everyMs = EVERY_MS }) {
     const { db } = store;
     const q = {
         keep: db.prepare(`INSERT INTO trade_news (id, subject_kind, subject_key, url, title, source_host, snippet, published, query, found_at)
@@ -160,17 +163,24 @@ function createNews({ store, ai = null, log = console, everyMs = EVERY_MS }) {
 
     const view = (r) => ({ title: r.title, url: r.url, source: r.source_host, snippet: r.snippet, published: r.published, found_at: new Date(Number(r.found_at)).toISOString(),
         subject: { kind: r.subject_kind, key: r.subject_key, ...(r.name ? { name: r.name, slug: r.slug } : {}), ...(r.symbol ? { symbol: r.symbol } : {}) } });
-    const forPerson = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'person' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(id, limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
-    const forMember = async (id, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'congress' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(String(id), limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
-    const forIssuer = async (cik, limit = 10) => (await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = 'issuer' AND subject_key = ? ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(cik, limit * 3)).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
-    async function recent({ limit = 50 } = {}) {
-        return (await db.prepare(`SELECT n.*, COALESCE(p.name, cm.name) AS name, COALESCE(p.slug, cm.slug) AS slug, COALESCE(i.symbol, NULL) AS symbol FROM trade_news n
+    const out = (rows, limit, use) => newsRights.gate(rows.filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view), rights, use);
+    const about = (kind) => async (key, limit = 10, use = 'pass_on') => out(await db.prepare(`SELECT * FROM trade_news WHERE subject_kind = ? AND subject_key = ?
+        ORDER BY published DESC NULLS LAST, found_at DESC LIMIT ?`).all(kind, String(key), limit * 3), limit, use);
+    const forPerson = about('person'), forMember = about('congress'), forIssuer = about('issuer');
+    async function recent({ limit = 50, use = 'pass_on' } = {}) {
+        return out(await db.prepare(`SELECT n.*, COALESCE(p.name, cm.name) AS name, COALESCE(p.slug, cm.slug) AS slug, COALESCE(i.symbol, NULL) AS symbol FROM trade_news n
               LEFT JOIN trade_people p ON n.subject_kind = 'person' AND p.id = n.subject_key
               LEFT JOIN trade_congress_members cm ON n.subject_kind = 'congress' AND cm.id::text = n.subject_key
               LEFT JOIN trade_instruments i ON n.subject_kind = 'issuer' AND i.cik = n.subject_key
-             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(600, limit * 3))).filter((r) => newsworthy(r.query, r.title, r.snippet)).slice(0, limit).map(view);
+             ORDER BY n.found_at DESC, n.published DESC NULLS LAST LIMIT ?`).all(Math.min(600, limit * 3)), limit, use);
     }
-    return { due, queryOf, searchFor, tick, forPerson, forIssuer, forMember, recent };
+    /** Each site news came from whose terms nobody has read yet, once, with how many results and the newest. */
+    async function undecided() {
+        const sites = await db.prepare(`SELECT COALESCE(source_host, '') AS host, count(*)::int AS rows, max(found_at) AS last FROM trade_news
+            GROUP BY COALESCE(source_host, '') ORDER BY count(*) DESC, COALESCE(source_host, '')`).all();
+        return sites.filter((x) => !newsRights.termsOf(rights, x.host, 'pass_on').name).map((x) => ({ host: x.host || null, rows: Number(x.rows), last: new Date(Number(x.last)).toISOString() }));
+    }
+    return { due, queryOf, searchFor, tick, forPerson, forIssuer, forMember, recent, undecided };
 }
 
 module.exports = { namesSubject, quotePage, newsworthy, createNews };

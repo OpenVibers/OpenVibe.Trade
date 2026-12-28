@@ -60,7 +60,7 @@ ${tradesTable(trades, { known })}
 <p>${page > 1 ? html`<a href="${listHref({ side, chamber, page: page - 1 })}">Newer</a> · ` : ''}${more ? html`<a href="${listHref({ side, chamber, page: page + 1 })}">Older</a> · ` : ''}As JSON: <a href="/api/v1/congress/trades${chamber ? `?chamber=${chamber}` : ''}">/api/v1/congress/trades</a></p></section>`;
 }
 
-function memberPage({ d, news = [], dossier = null, known = null }) {
+function memberPage({ d, news = { data: [], left_out: { rows: 0 } }, dossier = null, known = null }) {
     const m = d.member;
     const p = d.trades.filter((t) => t.kind === 'P').length;
     const s = d.trades.filter((t) => t.kind === 'S' || t.kind === 'SP').length;
@@ -73,7 +73,7 @@ ${dossierSection(dossier)}
 ${d.by_ticker.length ? html`<section aria-labelledby="cg-by"><h2 id="cg-by">By company</h2><div class="pp-scroll" role="region" tabindex="0" aria-label="By company"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Trades</th><th scope="col" class="num">Bought</th><th scope="col" class="num">Sold</th><th scope="col">Last</th></tr></thead>
 <tbody>${d.by_ticker.map((x) => html`<tr><td data-label="Company">${hasPage(known, x.symbol) ? html`<a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a>` : x.symbol} <small>${x.asset}</small></td><td class="num" data-label="Trades">${x.trades}</td>
 <td class="num" data-label="Bought">${x.purchases ? range(x.purchased.low, x.purchased.high) : '–'}</td><td class="num" data-label="Sold">${x.sales ? range(x.sold.low, x.sold.high) : '–'}</td><td data-label="Last">${x.last || '–'}</td></tr>`)}</tbody></table></div></section>` : ''}
-${news.length ? html`<section aria-labelledby="cg-news"><h2 id="cg-news">In the news</h2>${newsList(news)}<p class="muted">What OpenVibe Exchange's news search found about them, newest first.</p></section>` : ''}
+${news.data.length || news.left_out.rows ? html`<section aria-labelledby="cg-news"><h2 id="cg-news">In the news</h2>${newsList(news.data, { left: news.left_out.rows })}<p class="muted">What OpenVibe Exchange's news search found about them, newest first.</p></section>` : ''}
 <section aria-labelledby="cg-all"><h2 id="cg-all">Every trade</h2>${tradesTable(d.trades, { who: false, known })}</section>
 ${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Reports</h2><ul class="pp-holdings">${d.filings.map((f) => html`<li><a href="${f.url}" rel="noopener nofollow">Filed ${f.filed}</a> <small>${f.status === 'read' ? `${f.rows} row${f.rows === 1 ? '' : 's'}` : f.status === 'scanned' ? `a scanned paper report: read it at ${source(m)}` : f.status === 'due' ? 'not read yet' : 'could not be read'}</small></li>`)}</ul></section>` : ''}
 <p><a href="${memberHref(m)}.json">This page as JSON</a></p>`;

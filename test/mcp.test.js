@@ -60,7 +60,7 @@ const filing = (acc, owner, issuer, rows) => ({
         assert.deepStrictEqual((await call('game_market', { game: 'hypixel' })).data.data, []); assert.match((await call('game_market', { game: 'hypixel' })).data.withheld[0], /Hypixel/);
         const q = (await call('quote', { symbol: 'BTC-USD', range: '1d' })).data;
         assert.deepStrictEqual([q.price, q.history.length], [49000, 1]);
-        assert.deepStrictEqual((await call('news', {})).data, { data: [], empty_reason: 'not_collected', empty_note: 'Trade has not read any of this from its source yet.' });
+        assert.deepStrictEqual((await call('news', {})).data, { data: [], left_out: { rows: 0, text: 0, sources: [] }, empty_reason: 'not_collected', empty_note: 'Trade has not read any of this from its source yet.' });
         assert.ok(Array.isArray((await call('funds', {})).data.data));
         assert.match((await call('fund', { cik: '42' })).error, /Nothing found/);
         assert.deepStrictEqual((await call('fund_holders', { symbol: 'acme' })).data, { symbol: 'ACME', data: [], empty_reason: 'none_found', empty_note: 'Trade looked, and nothing matches what was asked.' });
