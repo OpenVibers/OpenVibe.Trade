@@ -113,6 +113,7 @@ async function createApp(opts = {}) {
     // What each source's terms allow (openvibe-sdk/data-rights, 2026-12-07: stock closes from a plan for personal use only were shown here and given out
     // by the API). Every read of a price asks: `show` for pages, `pass_on` for the API and the tools for agents.
     ctx.rights = opts.rights || require('openvibe-sdk/data-rights');
+    ctx.releases = require('./domain/releases').createReleases({ store, rights: ctx.rights });
     ctx.coingecko = opts.coingecko || require('./clients/coingecko').createCoinGecko({ config, fetchImpl });
     ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
     ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
@@ -297,6 +298,7 @@ async function createApp(opts = {}) {
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/games').createGamesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/congress').createCongressApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/portfolios').createPortfoliosApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/releases').createReleasesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
     // MCP (12-04, server/mcp.js): everything Trade shows as tools for agents; public information, read only.
     {
