@@ -3,13 +3,14 @@ const express=require('express');
 const seo=require('openvibe-publishing/seo');
 const { define }=require('./routes');
 const { bounds,cursorOf }=require('../domain/releases');
+const { explain }=require('./empty-reason');
 const views=require('../render/releases');
 function validate(query, now) { const range=bounds(query);cursorOf(query.cursor,range,new Date(now).toISOString().replace(/\.\d{3}Z$/,'Z')); }
 function createReleasesApi(ctx) {
     const router=express.Router();
     define(router,'get','/releases','readReleases',async(req,res,next)=>{
         try{validate(req.query,ctx.store.now());}catch(err){return res.status(400).type('application/problem+json').set('Cache-Control','no-store').json({type:'about:blank',title:'Bad request',status:400,detail:err.message});}
-        try{const result=await ctx.releases.list(req.query,'pass_on');res.set('Cache-Control','public, max-age=60').json(result);}catch(err){next(err);}
+        try{const result=await ctx.releases.list(req.query,'pass_on');if(!result.data.length&&result.withheld.length)explain(res,'withheld',result.withheld[0]);res.set('Cache-Control','public, max-age=60').json(result);}catch(err){next(err);}
     });
     return router;
 }

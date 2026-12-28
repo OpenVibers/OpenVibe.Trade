@@ -33,6 +33,42 @@ const LISTS = Object.freeze({
     '/congress/popular': ['days'],
     '/portfolios/leaderboard': ['limit'],
     '/changes': ['after', 'kinds', 'symbols', 'limit', 'wait', 'as_of'],
+    '/documents': ['form', 'item', 'cursor', 'limit'],
+    '/releases': ['from', 'to', 'cursor', 'limit'],
+});
+
+/**
+ * What each parameter asks, in a few plain words: /openapi.json describes every list's parameters from LISTS and these
+ * words (http/openapi.js), so a parameter added above is in the document too. test/openapi-json.test.js asks for one
+ * line per name.
+ */
+const ABOUT = Object.freeze({
+    limit: 'At most this many rows.',
+    offset: 'Skip this many rows first.',
+    metric: 'Only this metric.',
+    before: 'Only rows before this day (YYYY-MM-DD) or point.',
+    q: 'A name, or part of one.',
+    side: 'Which side: buys or sales (P or S on Congress trades).',
+    days: 'Over the last this many days.',
+    min: 'Only trades of at least 100000 or 1000000 dollars.',
+    min_usd: 'Only trades of at least this many dollars.',
+    symbol: 'Only this ticker.',
+    cursor: 'The "next" of the page before: go on where it ended.',
+    since: 'Only rows first seen at or after this ISO time (with its zone).',
+    as_of: 'What Trade knew at this ISO time (at least a minute past): only rows first seen by then, as they read then.',
+    kind: 'Which kind (quotes: crypto, commodity or equity; signals: one or more signal kinds, comma-separated).',
+    sort: 'The order of the rows.',
+    range: 'How far back: 1d, 7d, 30d, 1y or all.',
+    chamber: 'house or senate.',
+    member: 'Only this member (their id).',
+    from: 'Only releases planned at or after this UTC day (YYYY-MM-DD) or ISO time.',
+    to: 'Only releases planned before this UTC day or ISO time.',
+    after: 'The "next" of the answer before: only what is newer.',
+    kinds: 'Only these kinds, comma-separated: filing, insider, signal, congress.',
+    symbols: 'Only these tickers, comma-separated (at most 100).',
+    wait: 'When nothing is new yet, wait up to this many seconds (at most 25) for the next row.',
+    form: 'Only this SEC form type, such as 8-K or 10-K.',
+    item: 'Only 8-K filings with this item number, such as 2.02.',
 });
 
 const PASS = new Set(['_', 'fbclid', 'gclid', 'ref']);
@@ -62,4 +98,4 @@ function knownParams() {
     };
 }
 
-module.exports = { knownParams, LISTS, listOf };
+module.exports = { knownParams, LISTS, ABOUT, listOf };
