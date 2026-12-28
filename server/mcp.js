@@ -7,12 +7,17 @@
  * Both MCP eras on one endpoint (openvibe-sdk/mcp): 2026-07-28 (stateless, _meta version) and the handshake era.
  */
 const mcp = require('openvibe-sdk/mcp');
+const { explained, SHAPES } = require('./http/empty-reason');
 
 const SERVER_INFO = { name: 'openvibe-trade', title: 'OpenVibe Trade', version: require('../package.json').version };
 const INSTRUCTIONS = 'Read the markets and the people moving them, from OpenVibe Trade: insiders from SEC Form 4 filings (who they are, '
     + 'what they hold, every buy and sale, their portfolio), sell-off signals (a big sale, most of a stake sold, several insiders selling, '
     + 'a buy with their own money), crypto, gold and silver prices with their history, and news about the people and companies with '
-    + 'fresh signals. Every number says its source and date. Information only: nothing here places a trade or gives advice.';
+    + 'fresh signals. Every number says its source and date. Information only: nothing here places a trade or gives advice. '
+    + 'Quotes and their price history are not given to programs where the price source\'s terms do not allow it. '
+    + 'An empty list says why in empty_reason (none_found, withheld, not_collected or stale) and empty_note.';
+// Tools whose plain call is already a question (a window of days, one company, who chose to show).
+const ASKS = new Set(['movers', 'congress_members', 'fund_holders', 'portfolio_leaderboard']);
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const DAY = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'A day, YYYY-MM-DD.' };
 const SYMBOL = { type: 'string', pattern: '^[A-Za-z0-9.-]{1,16}$', description: 'A symbol: a ticker (AAPL), a coin (BTC-USD) or a metal (XAU-USD).' };
@@ -31,8 +36,8 @@ const TOOLS = [
     tool('signals', 'Signals', `Signals read from insider filings, newest first: ${SIGNAL_KINDS.join(', ')}.`, { kind: { type: 'string', enum: SIGNAL_KINDS }, before: DAY, limit: LIMIT(200, 50) }),
     tool('movers', 'Who sold or bought most', 'The insiders who sold (or bought) the most on the market in the last N days, by value.', { side: { type: 'string', enum: ['sales', 'buys'] }, days: { type: 'integer', minimum: 1, maximum: 365 }, limit: LIMIT(100, 20) }),
     tool('company_insiders', 'A company\'s insiders', 'A company\'s insiders (by ticker or CIK): who they are, what they hold, the last 90 days of buying and selling, its signals and news.', { symbol: SYMBOL, cik: CIK }),
-    tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap; commodity: gold and silver; equity: US stocks at their last close, the most traded first): price, 24 h (a stock: the day) and 7 d change, market cap, volume, source and time; sort gainers or losers by the change.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, sort: { type: 'string', enum: ['gainers', 'losers'] }, limit: LIMIT(250, 100) }),
-    tool('quote', 'A price', 'One instrument\'s latest price with its source and time, and its price history over a range.', { symbol: SYMBOL, range: { type: 'string', enum: ['1d', '7d', '30d', '1y', 'all'] } }, ['symbol']),
+    tool('quotes', 'Prices', 'The latest prices of a kind (crypto by market cap; commodity: gold and silver; equity: US stocks at their last close, the most traded first): price, 24 h (a stock: the day) and 7 d change, market cap, volume, source and time; sort gainers or losers by the change. An empty list says why in empty_reason and empty_note: withheld (with the source\'s own sentence) when the price source\'s terms keep its prices from programs.', { kind: { type: 'string', enum: ['crypto', 'commodity', 'equity'] }, sort: { type: 'string', enum: ['gainers', 'losers'] }, limit: LIMIT(250, 100) }),
+    tool('quote', 'A price', 'One instrument\'s latest price with its source and time, and its price history over a range. When the price source\'s terms keep it from programs, the answer has no price and says so: empty_reason withheld and the source\'s own sentence as empty_note.', { symbol: SYMBOL, range: { type: 'string', enum: ['1d', '7d', '30d', '1y', 'all'] } }, ['symbol']),
     tool('funds', 'Famous funds', 'Well-known investors\' and funds\' portfolios from SEC Form 13F (Berkshire Hathaway, Bridgewater, ARK …): each one\'s total, quarter and top holdings.'),
     tool('fund', 'A fund\'s portfolio', 'One fund\'s holdings from its newest 13F (value, weight, shares) and what changed from the quarter before: new, added, cut, sold out.', { cik: CIK }, ['cik']),
     tool('fund_holders', 'Funds holding a company', 'Which of the followed funds hold a company in their newest 13F, with shares, value and weight.', { symbol: SYMBOL }, ['symbol']),
@@ -73,17 +78,23 @@ function createTradeMcp(ctx) {
             const x = await ctx.people.issuer(cik);
             return { ...x, news: ctx.news ? await ctx.news.forIssuer(cik) : [] };
         },
-        quotes: async (a) => { const kind = a.kind || 'crypto', withheld = await ctx.markets.withheld({ kind }); return { kind, data: await ctx.markets.list({ kind, sort: a.sort || '', limit: a.limit || 100, use: 'pass_on' }), ...(withheld.length ? { withheld } : {}) }; },
+        quotes: async (a) => {
+            const kind = a.kind || 'crypto', withheld = await ctx.markets.withheld({ kind });
+            const out = { kind, data: await ctx.markets.list({ kind, sort: a.sort || '', limit: a.limit || 100, use: 'pass_on' }), ...(withheld.length ? { withheld } : {}) };
+            return withheld.length ? explained(out, { reason: 'withheld', note: withheld[0] }) : out;
+        },
         quote: async (a) => {
             const i = await ctx.instruments.bySymbol(a.symbol);
             const qd = i ? await ctx.markets.quote(i.id, { use: 'pass_on' }) : null;
+            const withheld = i && !qd ? await ctx.markets.withheld({ instrumentId: i.id }) : [];
+            if (withheld.length) return { symbol: i.symbol, range: a.range || '7d', price: null, history: [], withheld, empty_reason: 'withheld', empty_note: withheld[0] };
             if (!qd) return null;
             return { ...qd, range: a.range || '7d', history: await ctx.markets.history(i.id, a.range || '7d', { use: 'pass_on' }) };
         },
         funds: async () => ({ data: ctx.funds ? await ctx.funds.list() : [] }),
         fund: async (a) => (ctx.funds ? ctx.funds.fund(a.cik) : null),
         fund_holders: async (a) => ({ symbol: a.symbol.toUpperCase(), data: ctx.funds ? await ctx.funds.holders(a.symbol) : [] }),
-        game_market: async (a) => { const no = gameHeld(a.game); if (no) return { game: a.game, data: [], withheld: [no] }; const list = ctx.gameMarkets ? await ctx.gameMarkets.list(a.game, { sort: a.sort || 'traded', q: a.q || '', limit: a.limit || 50 }) : null; return list ? { game: a.game, data: list } : null; },
+        game_market: async (a) => { const no = gameHeld(a.game); if (no) return { game: a.game, data: [], withheld: [no], empty_reason: 'withheld', empty_note: no }; const list = ctx.gameMarkets ? await ctx.gameMarkets.list(a.game, { sort: a.sort || 'traded', q: a.q || '', limit: a.limit || 50 }) : null; return list ? { game: a.game, data: list } : null; },
         game_item: async (a) => (ctx.gameMarkets && !gameHeld(a.game) ? ctx.gameMarkets.item(a.game, a.id, { range: a.range || '7d' }) : null),
         congress_trades: async (a) => ({ data: ctx.congress ? await ctx.congress.recent({ symbol: a.symbol || '', member: a.member || null, side: a.side || '', chamber: a.chamber || '', sort: a.sort || 'traded', limit: a.limit || 50 }) : [] }),
         congress_members: async (a) => ({ days: a.days || 90, data: ctx.congress ? await ctx.congress.members({ days: a.days || 90, limit: 50, chamber: a.chamber || '' }) : [] }),
@@ -112,7 +123,8 @@ function createTradeMcp(ctx) {
         const args = params.arguments == null ? {} : params.arguments;
         const bad = badArgs(def, args);
         if (bad) return { result: asError(bad) };
-        const out = await RUN[def.name](args);
+        // An empty list says why, as on /api/v1 (http/empty-reason.js): none_found when the call asked for something narrower.
+        const out = explained(await RUN[def.name](args), { asked: ASKS.has(def.name) || Object.keys(args).some((k) => !SHAPES.has(k) && k !== 'game') });
         return { result: out == null ? asError('Nothing found for that.') : asResult(out) };
     }
 

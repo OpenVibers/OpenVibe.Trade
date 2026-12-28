@@ -158,24 +158,12 @@ async function createApp(opts = {}) {
     ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
 
     const app = express();
-    // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
-    // (openvibe-contracts); the operations they mark internal-only are left out.
+    // GET /openapi.json (SEO-3): this service's API as OpenAPI 3.1, generated from the contracts (openvibe-contracts)
+    // without the operations they mark internal-only, plus the public reads newer than them (http/openapi.js).
     define(app, 'get', '/openapi.json', 'openApi', (_req, res) => {
-        const doc = require('openvibe-contracts').openapi.document('trade');
+        const doc = require('./http/openapi').served(require('openvibe-contracts').openapi.document('trade'));
         if (!doc) return res.status(404).type('text/plain').send('No API document.');
-        const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
-        const paths = {};
-        for (const [p, item] of Object.entries(doc.paths || {})) {
-            const kept = {};
-            for (const [k, op] of Object.entries(item || {})) {
-                if (!METHODS.has(k)) { kept[k] = op; continue; }
-                const vis = [].concat((op && op['x-openvibe-visibility']) || []);
-                if (vis.length && vis.every((v) => v === 'internal')) continue;
-                kept[k] = op;
-            }
-            if (Object.keys(kept).some((k) => METHODS.has(k))) paths[p] = kept;
-        }
-        res.set('Cache-Control', 'public, max-age=3600').set('Access-Control-Allow-Origin', '*').json({ ...doc, paths });
+        res.set('Cache-Control', 'public, max-age=3600').set('Access-Control-Allow-Origin', '*').json(doc);
     });
     app.disable('x-powered-by');
     app.set('trust proxy', config.trustProxy);
@@ -294,6 +282,8 @@ async function createApp(opts = {}) {
     }
     // A public list's unknown query parameter answers 400 by name (http/known-params.js), before any router reads the query.
     app.use('/api/v1', require('./http/known-params').knownParams());
+    // And an empty public list says why (empty_reason, empty_note: http/empty-reason.js).
+    app.use('/api/v1', require('./http/empty-reason').explainEmpty());
     // People (12-04): insiders' holdings, trades and signals, as JSON (before the API's own not-found answer).
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));

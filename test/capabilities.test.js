@@ -8,7 +8,7 @@
  */
 const assert = require('assert');
 const { capabilities, services } = require('openvibe-contracts');
-const { checkCapability, CAPABILITIES } = require('../server/auth/capabilities');
+const { checkCapability, CAPABILITIES, PUBLIC_READS } = require('../server/auth/capabilities');
 const { check, done } = require('./helpers/boot');
 
 const GRANTED = { cap: ['trade.watchlist.create'], sub: 'svc:tools' };
@@ -17,7 +17,12 @@ const GRANTED = { cap: ['trade.watchlist.create'], sub: 'svc:tools' };
     await check('every guarded capability is defined by the installed contracts and the trade manifest', async () => {
         const manifest = services.get('trade');
         assert.ok(manifest, 'openvibe-contracts defines the trade service manifest');
-        assert.deepStrictEqual([...manifest.capabilities].sort(), Object.values(CAPABILITIES).sort());
+        assert.deepStrictEqual([...manifest.capabilities].sort(), [...Object.values(CAPABILITIES), ...PUBLIC_READS].sort());
+        for (const id of PUBLIC_READS) {
+            const cap = capabilities.get(id);
+            assert.deepStrictEqual([cap.owner, cap.visibility, cap.permissions], ['trade', 'public', ['none']], `${id}: a public read, open to anyone`);
+            assert.ok(!Object.values(CAPABILITIES).includes(id), `${id} is not guarded`);
+        }
         for (const id of Object.values(CAPABILITIES)) {
             const cap = capabilities.get(id);
             assert.ok(cap, `${id} is defined by openvibe-contracts`);
