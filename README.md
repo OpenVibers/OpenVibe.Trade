@@ -240,7 +240,7 @@ Trade shows only what a source stated:
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
   shown on their page. `TRADE_CONGRESS=off` stops it.
-- **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0023`):
+- **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0025`):
   `GET /api/v1/changes?after=<cursor>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25`.
   Filings, insider rows, signals and Congress trades in the order Trade stored them, each with `cursor`,
   `first_seen_at`, `published_at`, `kind`, `symbol`, `cik`, `form`, `items`, `title`, `url`, `source`, `corrects`; no
