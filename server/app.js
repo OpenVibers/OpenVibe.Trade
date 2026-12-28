@@ -156,7 +156,9 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
+    // The companies OpenVibe.Sources watches on SEC (domain/sec-watch.js); off unless TRADE_SEC_WATCHLIST=on.
+    ctx.secWatch = require('./domain/sec-watch').createSecWatch({ store, config, fetchImpl, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, secWatch: ctx.secWatch, log });
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's API as OpenAPI 3.1, generated from the contracts (openvibe-contracts)
@@ -173,6 +175,7 @@ async function createApp(opts = {}) {
     require('./render/layout').setRelease(release.release);
     const metrics = require('openvibe-shared/metrics').instrument(app, { service: 'trade', release: release.release });
     app.locals.metrics = metrics.registry;
+    ctx.secWatch.metrics(metrics.registry);
     // Request telemetry (openvibe-sdk/service, plan T1): one aggregated sample per route template, method and status
     // class each flush, stored in this service's telemetry_samples table; /shared, health, readiness and /metrics make
     // none. server/index.js flushes it every minute and on stop, and keeps the table to 14 days.
