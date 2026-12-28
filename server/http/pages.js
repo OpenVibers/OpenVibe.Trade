@@ -38,6 +38,7 @@ const REVIEW_POLICY = require('../domain/review-policy');
 function createPages(ctx) {
     const { config, instruments, documents, reading, freshness, urls, watchlists, context, common, sync, observations } = ctx;
     const router = express.Router();
+    require('./releases').registerReleasePage(router, ctx);
     const FILINGS_PER_PAGE = 50;
     // /filings is the same for every anonymous reader: its four queries (two counts, the page and the form list) were
     // ~15 ms each on 9k documents. A minute is as stale as its own Cache-Control header already lets a shared cache be.

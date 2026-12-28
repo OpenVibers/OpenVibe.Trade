@@ -4,7 +4,7 @@
 // A twin is the page's own render, signed out: the request that drives it carries no session, so every
 // page renders exactly as it does for a visitor who is not signed in - the same router, the same builders
 // and the same data. A page behind a person's own token (a watch, a review, an editor) has no twin.
-const PATHS = new Set(['/', '/instruments', '/filings', '/sources']);
+const PATHS = new Set(['/', '/instruments', '/filings', '/sources', '/releases']);
 
 /** A response the page code can write to; the first body written is the twin's HTML. */
 function mockRes() {

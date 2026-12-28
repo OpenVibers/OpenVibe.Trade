@@ -7,12 +7,14 @@
  *   GET /api/v1/quotes?kind=&sort=  the latest quotes of a kind (crypto, commodity, equity); sort=gainers|losers
  *   GET /api/v1/quotes/:symbol      one quote
  *   GET /api/v1/history/:symbol?range=1d|7d|30d|1y|all   its price points
- * The API gives out only what a source's terms let us pass on (ctx.rights, openvibe-sdk/data-rights); what it holds back it names in `withheld`.
+ * The API gives out only what a source's terms let us pass on (ctx.rights, openvibe-sdk/data-rights); what it holds back it names in `withheld`,
+ * and an empty list held back says so: empty_reason withheld, with the source's own sentence as empty_note (http/empty-reason.js).
  * Information only (ADR-025).
  */
 const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
+const { explain } = require('./empty-reason');
 const views = require('../render/markets');
 const people = require('../render/people');
 const { FEEDS, trail } = require('../render/page-meta');
@@ -70,6 +72,7 @@ function createMarketsApi(ctx) {
         res.set('Cache-Control', 'public, max-age=60');
         const sort = req.query.sort === 'gainers' || req.query.sort === 'losers' ? req.query.sort : '';
         const [data, withheld] = await Promise.all([markets.list({ kind, sort, limit: Math.min(250, Number(req.query.limit) || 100), use: 'pass_on' }), markets.withheld({ kind })]);
+        if (withheld.length) explain(res, 'withheld', withheld[0]);
         res.json({ kind, ...(sort ? { sort } : {}), data, ...(withheld.length ? { withheld } : {}) });
     });
     define(router, 'get', '/quotes/:symbol', 'showQuote', async (req, res) => {
@@ -83,8 +86,11 @@ function createMarketsApi(ctx) {
         const i = await instruments.bySymbol(req.params.symbol);
         if (!i) return problem(res, 404, 'No such symbol');
         const range = Object.keys(markets.RANGES).includes(req.query.range) ? req.query.range : '7d';
+        const points = await markets.history(i.id, range, { use: 'pass_on' });
+        const withheld = points.length ? [] : await markets.withheld({ instrumentId: i.id });
+        if (withheld.length) explain(res, 'withheld', withheld[0]);
         res.set('Cache-Control', 'public, max-age=60');
-        res.json({ symbol: i.symbol, range, points: await markets.history(i.id, range, { use: 'pass_on' }) });
+        res.json({ symbol: i.symbol, range, points, ...(withheld.length ? { withheld } : {}) });
     });
     return router;
 }

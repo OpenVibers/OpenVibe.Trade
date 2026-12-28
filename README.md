@@ -42,7 +42,7 @@ The nine charter tables (roadmap §15.13) live in Trade's own PostgreSQL databas
 | `trade_watchlists` | Private, one owner (`usr_…`). |
 | `trade_watchlist_items` | Instruments on a watchlist, with an optional note. |
 | `trade_market_observations` | Value (the decimal exactly as stated), unit, currency, period, `observed_at`, source key, Sources item, source URL, the source's own reference, `retrieved_at`, optional `max_age_sec`, who recorded it. **Immutable** (triggers abort UPDATE and DELETE); unique per `(source_key, source_ref)`. |
-| `trade_source_documents` | Filings and other documents from Sources items: form type, filer, CIK, accession, URL, the source's own dates, `retrieved_at`, licence/terms notes, removal state. |
+| `trade_source_documents` | Filings and other documents from Sources items: form type, filer, CIK, accession, URL, the source's own dates, `retrieved_at`, licence/terms notes, removal state, and SEC 8-K item numbers when stated. |
 | `trade_alert_rules` | `threshold` (metric, above/below, threshold, unit, currency), `filing_type` (form types) or `new_document`, one owner. |
 | `trade_alert_deliveries` | One row per `(rule, trigger kind, trigger id)` under a UNIQUE key — the idempotency of alerts. |
 | `trade_context_revisions` | `openvibe-publishing/revisions` (prefix `trade_context`): immutable revisions of an instrument's context with authorship, `as_of` and citations of Trade's documents and observations. |
@@ -240,6 +240,15 @@ Trade shows only what a source stated:
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
   shown on their page. `TRADE_CONGRESS=off` stops it.
+- **Companies Sources watches on SEC** (12-28; `domain/sec-watch.js`): OpenVibe.Sources reads SEC's own page of up to
+  500 companies every 75 seconds. Trade sends that list (`PUT /api/v1/sources/sec-submissions/watchlist {ciks}`) when it
+  changed, checked every 5 minutes, and once an hour: first companies with an insider signal, an insider trade or a
+  Congress trade in the last 7 days, then companies held in a public paper portfolio or on the watchlists of at least 5
+  different people (by dollars traded), then the most traded, up to 500, once each. A company on fewer people's
+  watchlists is never sent; no count, person or reason leaves Trade, and the log and `/metrics`
+  (`trade_sec_watch_companies`, `trade_sec_watch_sends{outcome}`) say only how many. Sources down, refusing or slow:
+  nothing waits on it and the next try waits 5, 10, 20 … at most 120 minutes. Off (`TRADE_SEC_WATCHLIST=on` turns it on)
+  until Sources accepts the narrow capability `sources.watchlist.write` and Network grants it to Trade.
 - **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0025`):
   `GET /api/v1/changes?after=<cursor>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25`.
   Filings, insider rows, signals and Congress trades in the order Trade stored them, each with `cursor`,
@@ -404,6 +413,20 @@ services need to call Trade, is under [Grants the Network must hold](#grants-the
 - **SEC EDGAR** (`data.sec.gov`, read directly, no key): XBRL company facts, public domain. Fair access: the
   User-Agent `TRADE_SEC_USER_AGENT` names us and a contact; requests are spaced `TRADE_SEC_MIN_INTERVAL_MS` (1 s)
   apart, at most `TRADE_SEC_PER_TICK` companies a tick. `TRADE_SEC_FACTS=off` turns it off.
+  **Public filings metadata:** `GET /api/v1/documents?form=8-K&limit=50` orders by `first_seen_at`
+  descending then document id descending; `next` contains both keys (pass it as `cursor`),
+  and `item=2.02` filters before paging. Each row has the symbol, CIK, published/first-seen dates,
+  SEC URL, title, `items` numbers and corresponding plain `item_names`, or null while items are unknown. Company pages show the same names. This is informational,
+  not a recommendation. Sources' removals still win. The existing sync worker enriches at most four
+  unknown filed rows per tick using the same paced EDGAR client (no outbound calls in the public read):
+  SEC submissions' public `items` column first, then the filing's header. Failures remain unknown and
+  retry after an hour. No AI or filing-body inference. `TRADE_SEC_FACTS=off` also turns off this
+  enrichment. [SEC API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces),
+  [reuse policy](https://www.sec.gov/about/webmaster-frequently-asked-questions), and
+  [fair access](https://www.sec.gov/about/developer-resources): public filings may be reused; use an
+  identifying User-Agent and no more than ten requests per second total. The SDK `sec-edgar` data-rights
+  entry permits storage and pass-on. Test fixtures record the metadata-only Apple accession
+  0001140361-26-042798 (filed 2026-11-09), from its official submissions JSON and complete filing header.
 
 ### Grants the Network must hold
 
@@ -565,8 +588,8 @@ First install (done once; kept for a rebuild):
 Part of the [OpenVibe network](https://openvibe.network). Built in the open by [OpenVibers](https://github.com/OpenVibers).
 
 <!-- versions:start -->
-- openvibe-contracts: v0.516.0
+- openvibe-contracts: v0.517.0
 - openvibe-sdk: v0.262.0
-- openvibe-shared: v4.558.0
+- openvibe-shared: v4.561.0
 - openvibe-publishing: v1.18.0
 <!-- versions:end -->

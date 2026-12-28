@@ -113,6 +113,7 @@ async function createApp(opts = {}) {
     // What each source's terms allow (openvibe-sdk/data-rights, 2026-12-07: stock closes from a plan for personal use only were shown here and given out
     // by the API). Every read of a price asks: `show` for pages, `pass_on` for the API and the tools for agents.
     ctx.rights = opts.rights || require('openvibe-sdk/data-rights');
+    ctx.releases = require('./domain/releases').createReleases({ store, rights: ctx.rights });
     ctx.coingecko = opts.coingecko || require('./clients/coingecko').createCoinGecko({ config, fetchImpl });
     ctx.markets = require('./domain/markets').createMarkets({ store, ctx, coingecko: ctx.coingecko, config: config.markets, log });
     ctx.people = require('./domain/people').createPeople({ store, edgar: ctx.edgar, log, quotes: (cik) => ctx.markets.quoteByCik(cik) });
@@ -155,27 +156,17 @@ async function createApp(opts = {}) {
     ctx.jwks.keys().catch(() => {});   // warm the key cache at boot (non-fatal if the Network is down)
     ctx.viewers = createViewerResolver({ auth: ctx.auth, config, jwksUrl: ctx.jwksUrl });
     ctx.common = createCommon({ config, store });
-    ctx.worker = createWorker({ config, sync: ctx.sync, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, log });
+    // The companies OpenVibe.Sources watches on SEC (domain/sec-watch.js); off unless TRADE_SEC_WATCHLIST=on.
+    ctx.secWatch = require('./domain/sec-watch').createSecWatch({ store, config, fetchImpl, log });
+    ctx.worker = createWorker({ config, sync: ctx.sync, documents: ctx.documents, freshness: ctx.freshness, indexing: ctx.indexing, outbox: ctx.outbox, facts: ctx.facts, briefs: ctx.briefs, marketBriefs: ctx.marketBriefs, sec: ctx.sec, people: ctx.people, edgar: ctx.edgar, markets: ctx.markets, stocks: ctx.stocks, news: ctx.news, dossiers: ctx.dossiers, ai: ctx.ai, funds: ctx.funds, gameMarkets: ctx.gameMarkets, congress: ctx.congress, secWatch: ctx.secWatch, log });
 
     const app = express();
-    // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
-    // (openvibe-contracts); the operations they mark internal-only are left out.
+    // GET /openapi.json (SEO-3): this service's API as OpenAPI 3.1, generated from the contracts (openvibe-contracts)
+    // without the operations they mark internal-only, plus the public reads newer than them (http/openapi.js).
     define(app, 'get', '/openapi.json', 'openApi', (_req, res) => {
-        const doc = require('openvibe-contracts').openapi.document('trade');
+        const doc = require('./http/openapi').served(require('openvibe-contracts').openapi.document('trade'));
         if (!doc) return res.status(404).type('text/plain').send('No API document.');
-        const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch', 'head', 'options']);
-        const paths = {};
-        for (const [p, item] of Object.entries(doc.paths || {})) {
-            const kept = {};
-            for (const [k, op] of Object.entries(item || {})) {
-                if (!METHODS.has(k)) { kept[k] = op; continue; }
-                const vis = [].concat((op && op['x-openvibe-visibility']) || []);
-                if (vis.length && vis.every((v) => v === 'internal')) continue;
-                kept[k] = op;
-            }
-            if (Object.keys(kept).some((k) => METHODS.has(k))) paths[p] = kept;
-        }
-        res.set('Cache-Control', 'public, max-age=3600').set('Access-Control-Allow-Origin', '*').json({ ...doc, paths });
+        res.set('Cache-Control', 'public, max-age=3600').set('Access-Control-Allow-Origin', '*').json(doc);
     });
     app.disable('x-powered-by');
     app.set('trust proxy', config.trustProxy);
@@ -184,6 +175,7 @@ async function createApp(opts = {}) {
     require('./render/layout').setRelease(release.release);
     const metrics = require('openvibe-shared/metrics').instrument(app, { service: 'trade', release: release.release });
     app.locals.metrics = metrics.registry;
+    ctx.secWatch.metrics(metrics.registry);
     // Request telemetry (openvibe-sdk/service, plan T1): one aggregated sample per route template, method and status
     // class each flush, stored in this service's telemetry_samples table; /shared, health, readiness and /metrics make
     // none. server/index.js flushes it every minute and on stop, and keeps the table to 14 days.
@@ -294,6 +286,8 @@ async function createApp(opts = {}) {
     }
     // A public list's unknown query parameter answers 400 by name (http/known-params.js), before any router reads the query.
     app.use('/api/v1', require('./http/known-params').knownParams());
+    // And an empty public list says why (empty_reason, empty_note: http/empty-reason.js).
+    app.use('/api/v1', require('./http/empty-reason').explainEmpty());
     // People (12-04): insiders' holdings, trades and signals, as JSON (before the API's own not-found answer).
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/people').createPeopleApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/markets').createMarketsApi(ctx));
@@ -302,6 +296,7 @@ async function createApp(opts = {}) {
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/congress').createCongressApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/changes').createChangesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/portfolios').createPortfoliosApi(ctx));
+    app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), require('./http/releases').createReleasesApi(ctx));
     app.use('/api/v1', rateLimit({ windowMs: 60_000, max: 240, standardHeaders: true, legacyHeaders: false }), createApi(ctx));
     // MCP (12-04, server/mcp.js): everything Trade shows as tools for agents; public information, read only.
     {

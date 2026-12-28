@@ -36,7 +36,7 @@ const PREFIX = 'trade';
 const CURSOR = 'sources.trade';
 
 /** The chassis outcome for a domain counter key: a removal is a tombstone, everything else applied. */
-const outcomeOf = (key) => (key === 'documents_removed' || key === 'removed_unknown' ? 'removed' : 'applied');
+const outcomeOf = (key) => (key === 'documents_removed' || key === 'removed_unknown' || key === 'release_removed' ? 'removed' : 'applied');
 
 function createIngest({ store, config, ctx, sources, log = console }) {
     const { db } = store;
@@ -137,6 +137,8 @@ function createIngest({ store, config, ctx, sources, log = console }) {
 
     /** Apply one item. → a counter name. Inside the page transaction. */
     async function applyItem(item) {
+        const release = ctx.releases && await ctx.releases.applyItem(item);
+        if (release != null) return release;
         if (item.removed) return await ctx.documents.remove(item.id, { at: parseTime(item.removed.at), reason: item.removed.reason }) ? 'documents_removed' : 'removed_unknown';
         const m = mapItem(item);
         if (m.type === 'skip') return `skipped_${m.reason}`;

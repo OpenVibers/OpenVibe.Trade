@@ -14,8 +14,19 @@
  *                    site's hourly budget)
  *   market brief     every TRADE_MARKET_BRIEFS_INTERVAL_MS: write today's market-wide AI brief if none exists yet
  *                    (domain/market-briefs.js; one a UTC day at most)
+ *   SEC watch list   every TRADE_SEC_WATCHLIST_CHECK_MS, only with TRADE_SEC_WATCHLIST=on: the companies
+ *                    OpenVibe.Sources reads SEC's page of (domain/sec-watch.js; its own pauses when Sources fails)
  */
-function createWorker({ config, sync, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, log = console }) {
+function createWorker({ config, sync, documents = null, freshness, indexing, outbox, facts = null, briefs = null, marketBriefs = null, sec = null, people = null, edgar = null, markets = null, stocks = null, news = null, dossiers = null, ai = null, funds = null, gameMarkets = null, congress = null, secWatch = null, log = console }) {
+    async function syncTick() {
+        const result = await sync.run();
+        // Read only evidenced SEC documents after the Sources page transaction committed. One bounded batch
+        // shares EDGAR's paced client; a failed enrichment never prevents the next Sources sync.
+        if (result && result.ok && documents && config.sec && config.sec.enabled) {
+            try { await documents.enrich8k(); } catch (err) { log.warn('[Trade] 8-K metadata:', err.message); }
+        }
+        return result;
+    }
     let fundsTimer = null;
     let fundsRunning = false;
     /** Funds (domain/funds.js): a few managers' newest 13F reports. */
@@ -102,6 +113,12 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
             return null;
         } finally { insidersRunning = false; }
     }
+    let secWatchTimer = null;
+    /** The SEC watch list (domain/sec-watch.js): never throws, never waits on more than its own request. */
+    async function secWatchTick() {
+        if (!secWatch || !secWatch.enabled) return null;
+        try { return await secWatch.tick(); } catch (err) { log.error('[Trade] SEC watch list tick failed:', err.message); return null; }
+    }
     let syncTimer = null;
     let freshTimer = null;
     let briefsTimer = null;
@@ -167,6 +184,7 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
     }
 
     return {
+        syncTick,
         freshnessTick,
         briefsTick,
         insidersTick,
@@ -178,12 +196,13 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
         gamesTick,
         congressTick,
         marketBriefsTick,
+        secWatchTick,
         start() {
             if (!config.worker.enabled) return;
             if (sync.enabled) {
-                syncTimer = setInterval(() => sync.run().catch(() => {}), config.sources.syncIntervalMs);
+                syncTimer = setInterval(() => syncTick().catch(() => {}), config.sources.syncIntervalMs);
                 syncTimer.unref();
-                setTimeout(() => sync.run().catch(() => {}), 2000).unref();
+                setTimeout(() => syncTick().catch(() => {}), 2000).unref();
             }
             freshTimer = setInterval(freshnessTick, config.worker.freshnessIntervalMs);
             freshTimer.unref();
@@ -231,13 +250,18 @@ function createWorker({ config, sync, freshness, indexing, outbox, facts = null,
                 insidersTimer.unref();
                 setTimeout(() => insidersTick().catch(() => {}), 15_000).unref();
             }
+            if (secWatch && secWatch.enabled) {
+                secWatchTimer = setInterval(() => secWatchTick().catch(() => {}), config.secWatch.checkMs);
+                secWatchTimer.unref();
+                setTimeout(() => secWatchTick().catch(() => {}), 60_000).unref();
+            }
             if (marketBriefs && marketBriefs.enabled) {
                 marketTimer = setInterval(() => marketBriefsTick().catch(() => {}), config.marketBriefs.intervalMs);
                 marketTimer.unref();
                 setTimeout(() => marketBriefsTick().catch(() => {}), 5000).unref();
             }
         },
-        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(dossiersTimer); clearInterval(stocksTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); },
+        stop() { clearInterval(syncTimer); clearInterval(freshTimer); clearInterval(briefsTimer); clearInterval(marketTimer); clearInterval(insidersTimer); clearInterval(marketsTimer); clearInterval(dossiersTimer); clearInterval(stocksTimer); clearInterval(newsTimer); clearInterval(fundsTimer); clearInterval(gamesTimer); clearInterval(congressTimer); clearInterval(secWatchTimer); },
     };
 }
 

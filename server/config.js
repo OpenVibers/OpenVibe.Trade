@@ -78,6 +78,18 @@ function load(env = process.env) {
             maxPagesPerRun: Math.max(int(env.TRADE_SYNC_MAX_PAGES, 20), 1),
         },
 
+        // The companies OpenVibe.Sources reads SEC's page of every 75 s (domain/sec-watch.js): Trade's list, sent at most
+        // every checkMs when it changed and every everyMs anyway. Off unless TRADE_SEC_WATCHLIST=on: Sources' address
+        // needs the capability `scope`, which Contracts, Sources and Network do not have yet.
+        secWatch: {
+            enabled: env.TRADE_SEC_WATCHLIST === 'on',
+            scope: 'sources.watchlist.write',
+            checkMs: Math.max(int(env.TRADE_SEC_WATCHLIST_CHECK_MS, 5 * 60_000), 10_000),
+            everyMs: 60 * 60_000,
+            maxPauseMs: 2 * 60 * 60_000,
+            timeoutMs: Math.max(int(env.TRADE_SEC_WATCHLIST_TIMEOUT_MS, 10_000), 100),
+        },
+
         // Freshness. A source without its own window (Sources' stale_after_sec) uses this one.
         freshness: {
             defaultStaleAfterSec: Math.max(int(env.TRADE_DEFAULT_STALE_AFTER_SEC, 3 * 3600), 60),

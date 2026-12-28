@@ -55,19 +55,20 @@ const filing = (acc, owner, issuer, rows) => ({
         // what may be passed on, and why the rest is not there (openvibe-sdk/data-rights): a tool for agents is an API
         const quotes = (await call('quotes', { kind: 'crypto' })).data;
         assert.deepStrictEqual(quotes.data.map((x) => x.symbol), ['BTC-USD']); assert.match(quotes.withheld[0], /CoinGecko/);
-        assert.match((await call('quote', { symbol: 'ETH-USD' })).error, /Nothing found/);
+        const held = (await call('quote', { symbol: 'ETH-USD' })).data;   // its source's terms keep it from programs: said so, with their words
+        assert.deepStrictEqual([held.price, held.empty_reason], [null, 'withheld']); assert.match(held.empty_note, /CoinGecko/);
         assert.deepStrictEqual((await call('game_market', { game: 'hypixel' })).data.data, []); assert.match((await call('game_market', { game: 'hypixel' })).data.withheld[0], /Hypixel/);
         const q = (await call('quote', { symbol: 'BTC-USD', range: '1d' })).data;
         assert.deepStrictEqual([q.price, q.history.length], [49000, 1]);
-        assert.deepStrictEqual((await call('news', {})).data, { data: [] });
+        assert.deepStrictEqual((await call('news', {})).data, { data: [], empty_reason: 'not_collected', empty_note: 'Trade has not read any of this from its source yet.' });
         assert.ok(Array.isArray((await call('funds', {})).data.data));
         assert.match((await call('fund', { cik: '42' })).error, /Nothing found/);
-        assert.deepStrictEqual((await call('fund_holders', { symbol: 'acme' })).data, { symbol: 'ACME', data: [] });
-        assert.deepStrictEqual((await call('game_market', { game: 'osrs' })).data, { game: 'osrs', data: [] });
+        assert.deepStrictEqual((await call('fund_holders', { symbol: 'acme' })).data, { symbol: 'ACME', data: [], empty_reason: 'none_found', empty_note: 'Trade looked, and nothing matches what was asked.' });
+        assert.deepStrictEqual((await call('game_market', { game: 'osrs' })).data, { game: 'osrs', data: [], empty_reason: 'not_collected', empty_note: 'Trade has not read any of this from its source yet.' });
         assert.match((await call('game_market', { game: 'wow' })).error, /game must be one of osrs, hypixel/);
         assert.match((await call('game_item', { game: 'osrs', id: '20997' })).error, /Nothing found/);
-        assert.deepStrictEqual((await call('congress_trades', { symbol: 'ACME' })).data, { data: [] });
-        assert.deepStrictEqual((await call('congress_members', {})).data, { days: 90, data: [] });
+        assert.deepStrictEqual((await call('congress_trades', { symbol: 'ACME' })).data, { data: [], empty_reason: 'none_found', empty_note: 'Trade looked, and nothing matches what was asked.' });
+        assert.deepStrictEqual((await call('congress_members', {})).data, { days: 90, data: [], empty_reason: 'none_found', empty_note: 'Trade looked, and nothing matches what was asked.' });
         assert.match((await call('congress_member', { id: 7 })).error, /Nothing found/);
         assert.ok(acme);
     });

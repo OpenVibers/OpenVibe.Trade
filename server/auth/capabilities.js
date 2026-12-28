@@ -29,9 +29,15 @@ const CAPABILITIES = Object.freeze({
     ALERT_DELETE: 'trade.alert.delete',
 });
 
+/**
+ * The public reads (openvibe-contracts 0.517.0, trade.public-read-result@1): in Trade's service manifest, open to
+ * anyone (permissions none), so no guard asks for them. They name what /openapi.json lists without a token.
+ */
+const PUBLIC_READS = Object.freeze(['trade.instrument.read', 'trade.people.read', 'trade.congress.read', 'trade.fund.read', 'trade.market.read', 'trade.portfolio.read']);
+
 /** → { allowed, code, reason } like capabilities.check(). */
 function checkCapability(claims, capabilityId) {
     return capabilities.check(claims, capabilityId);
 }
 
-module.exports = { CAPABILITIES, checkCapability };
+module.exports = { CAPABILITIES, PUBLIC_READS, checkCapability };

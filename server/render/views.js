@@ -1,6 +1,7 @@
 'use strict';
 
 const { labelOf, metricOrder } = require('../domain/facts');
+const { is8k, itemName } = require('../domain/sec-items');
 
 /** The stated decimal with thousands separators, digit for digit ("39544000000" → "39,544,000,000"). */
 function grouped(value) {
@@ -352,11 +353,18 @@ ${citeList(ctx.cites, instrument, urls)}
 ${pend}</section>`;
 }
 
+function filingItems(d) {
+    if (!is8k(d.form_type)) return '';
+    const items = Array.isArray(d.items) ? d.items : null;
+    return items && items.length ? html`<p class="doc-item-notes">Items: ${items.map((number) => itemName(number) ? number + ' ' + itemName(number) : number).join(' · ')}</p>` :
+        html`<p class="doc-item-notes">Items not yet known</p>`;
+}
 function documentsSection(instrument, docs, { pager, urls }) {
     const feeds = html`<p class="feeds">Feeds of ${instrument.symbol} documents: <a href="${urls.path.documentsFeed(instrument, 'rss')}">RSS</a> · <a href="${urls.path.documentsFeed(instrument, 'atom')}">Atom</a> · <a href="${urls.path.documentsFeed(instrument, 'json')}">JSON Feed</a></p>`;
     if (!docs.length) return html`<section aria-labelledby="docs-h"><h2 id="docs-h">Documents</h2><p class="empty">No documents from sources have been recorded for ${instrument.symbol}.</p>${feeds}</section>`;
     const items = docs.map((d) => html`<li id="${d.id}" class="doc">
         ${d.form_type ? html`<span class="badge">${d.form_type}</span> ` : ''}${d.url ? html`<a href="${d.url}" rel="nofollow noopener">${d.title || d.filer_name || 'Document'}</a>` : (d.title || 'Document')}
+        ${filingItems(d)}
         <div class="meta">${d.kind === 'filing' ? 'Filed' : 'Published'} ${when(d.published_at)} · retrieved ${when(d.retrieved_at)} · source ${d.source.key}${d.freshness && d.freshness.stale ? html` (${staleBadge(d.freshness)}: newer documents may be missing)` : ''}${d.accession ? ` · accession ${d.accession}` : ''}</div>
     </li>`);
     return html`<section aria-labelledby="docs-h"><h2 id="docs-h">Documents</h2><ul class="docs">${items}</ul>
