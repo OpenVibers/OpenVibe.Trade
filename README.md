@@ -240,6 +240,15 @@ Trade shows only what a source stated:
   `/api/v1/congress/members/:id`, `/api/v1/congress/popular`; MCP `congress_trades`, `congress_members`,
   `congress_member`. Members who reported trades in the last two weeks are searched for news like insiders (news.js),
   shown on their page. `TRADE_CONGRESS=off` stops it.
+- **Companies Sources watches on SEC** (12-28; `domain/sec-watch.js`): OpenVibe.Sources reads SEC's own page of up to
+  500 companies every 75 seconds. Trade sends that list (`PUT /api/v1/sources/sec-submissions/watchlist {ciks}`) when it
+  changed, checked every 5 minutes, and once an hour: first companies with an insider signal, an insider trade or a
+  Congress trade in the last 7 days, then companies held in a public paper portfolio or on the watchlists of at least 5
+  different people (by dollars traded), then the most traded, up to 500, once each. A company on fewer people's
+  watchlists is never sent; no count, person or reason leaves Trade, and the log and `/metrics`
+  (`trade_sec_watch_companies`, `trade_sec_watch_sends{outcome}`) say only how many. Sources down, refusing or slow:
+  nothing waits on it and the next try waits 5, 10, 20 … at most 120 minutes. Off (`TRADE_SEC_WATCHLIST=on` turns it on)
+  until Sources accepts the narrow capability `sources.watchlist.write` and Network grants it to Trade.
 - **Everything new, in one list** (12-28; `domain/changes.js`, `http/changes.js`, migration `0025`):
   `GET /api/v1/changes?after=<cursor>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25`.
   Filings, insider rows, signals and Congress trades in the order Trade stored them, each with `cursor`,
