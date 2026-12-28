@@ -44,6 +44,7 @@ function setRelease(id) { if (id) RELEASE = String(id); }
 // The markets and the people first (12-05: stocks, Congress, funds and paper portfolios joined them).
 const NAV_LINKS = [
     { label: 'Markets', href: '/markets' },
+    { label: 'Releases', href: '/releases' },
     { label: 'People', href: '/people' },
     { label: 'Congress', href: '/congress' },
     { label: 'Funds', href: '/funds' },
