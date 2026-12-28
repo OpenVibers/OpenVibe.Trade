@@ -32,6 +32,12 @@ ctx.retention = startTelemetryRetention({ db: ctx.store.db, log: console, olderT
 // this tick writes each minute's samples; the stop clears it and flushes once more.
 ctx.telemetryTick = setInterval(() => { ctx.telemetry.flush().catch(() => {}); }, 60_000);
 ctx.telemetryTick.unref();
+// trade_changes rows older than 90 days go: an hour after start, then daily (domain/changes.js).
+const purgeChanges = () => { ctx.changes.purge().catch((err) => console.error('[Trade] changes purge failed:', err.message)); };
+ctx.changesStart = setTimeout(purgeChanges, 3600_000);
+ctx.changesStart.unref();
+ctx.changesPurge = setInterval(purgeChanges, 86_400_000);
+ctx.changesPurge.unref();
 // The two account subscriptions at OpenVibe.Events (ADR-033), created when missing; off without EVENTS_URL,
 // TRADE_EVENTS_WEBHOOK_SECRET or the client secret. The sources.* one stays scripts/subscribe.js's.
 const subscriptions = startSubscriptions({
@@ -41,7 +47,7 @@ const subscriptions = startSubscriptions({
 
 gracefulStop({
     name: 'Trade', server, deadlineExitCode: 0,
-    stop: [() => ctx.worker.stop(), () => { if (subscriptions) subscriptions.stop(); }],
+    stop: [() => ctx.worker.stop(), () => { clearTimeout(ctx.changesStart); clearInterval(ctx.changesPurge); ctx.changes.stop(); }, () => { if (subscriptions) subscriptions.stop(); }],
     close: [() => ctx.outbox.stop(), async () => { clearInterval(ctx.telemetryTick); if (ctx.retention) await ctx.retention.stop(); if (ctx.telemetry) await ctx.telemetry.stop(); }, () => ctx.store.close()],
 });
 })().catch((err) => { console.error('[Trade] failed to start:', err); process.exit(1); });

@@ -7,7 +7,7 @@
  *   tick({ perTick })      the indexes (every few hours), then up to perTick reports read, the newest first
  *   parsePtr(text)         a House report's rows from pdftotext -layout: owner, asset, ticker, type, dates, amount range
  *   parseSenatePtr(html)   a Senate report's rows from its table
- *   recent(), members(), member(ref), symbol(ticker), popular(), late(), stats()
+ *   recent(), page() (with a cursor), members(), member(ref), symbol(ticker), popular(), late(), stats()
  *
  * Rows are read as written. A report with no text is a scanned paper report: recorded as scanned, linked, not guessed.
  * eFD's list names no state: a senator's comes from searching each state once a day while a name is without one.
@@ -138,6 +138,20 @@ function senateName({ office, first, last }) {
 }
 const plainName = (s) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t === t.toUpperCase() ? titleCase(t) : t; };
 const nameKey = (last, first) => `${plainName(last).toLowerCase()}|${plainName(first).toLowerCase()}`;
+
+// ── A page's cursor: the last row's sort keys (both dates, the report, the row) and the sort they belong to ──
+const cursorOf = (sort, x) => Buffer.from(JSON.stringify([sort === 'filed' ? 'f' : 't', x.traded_on, x.filed, x.doc_id, Number(x.row_no)])).toString('base64url');
+/** The row a cursor names, or null when it is not one this sort gave out. */
+function readCursor(text, sort = 'traded') {
+    const s = String(text || '');
+    if (!/^[A-Za-z0-9_-]{1,400}$/.test(s)) return null;
+    let a;
+    try { a = JSON.parse(Buffer.from(s, 'base64url').toString('utf8')); } catch { return null; }
+    const str = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64;
+    if (!Array.isArray(a) || a.length !== 5 || a[0] !== (sort === 'filed' ? 'f' : 't') || !str(a[1]) || !str(a[2]) || !str(a[3]) || !Number.isInteger(a[4]) || a[4] < 0) return null;
+    const out = { traded_on: a[1], filed: a[2], doc_id: a[3], row_no: a[4] };
+    return cursorOf(sort, out) === s ? out : null;
+}
 
 function createCongress({ store, house = null, senate = null, log = console, years = 2 }) {
     const { db } = store;
@@ -279,16 +293,39 @@ function createCongress({ store, house = null, senate = null, log = console, yea
     const CHAMBERS = new Set(['house', 'senate']);
     const sideWhere = (side, where) => { if (side === 'P') where.push(`t.kind = 'P'`); else if (side === 'S') where.push(`t.kind IN ('S', 'SP')`); };
 
-    async function recent({ limit = 50, offset = 0, side = '', symbol = '', member = null, sort = 'traded', chamber = '' } = {}) {
+    // The order of each sort, every key of it: the first two dates, then the report and its row, so a row has one place.
+    const ORDER = { traded: ['t.traded_on', 'f.filed'], filed: ['f.filed', 't.traded_on'] };
+    async function select({ limit, offset = 0, side = '', symbol = '', member = null, sort = 'traded', chamber = '', before = null, after = null } = {}) {
+        const [k1, k2] = ORDER[sort] || ORDER.traded;
         const where = ['t.traded_on IS NOT NULL'];
         const args = [];
         sideWhere(side, where);
         if (CHAMBERS.has(chamber)) { where.push('m.chamber = ?'); args.push(chamber); }
         if (symbol) { where.push('t.symbol = ?'); args.push(String(symbol).toUpperCase()); }
         if (member) { where.push('t.member_id = ?'); args.push(Number(member)); }
-        const rows = await db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY ${sort === 'filed' ? 'f.filed DESC, t.traded_on DESC' : 't.traded_on DESC, f.filed DESC'}, t.doc_id DESC, t.row_no LIMIT ? OFFSET ?`)
-            .all(...args, Math.min(Math.max(Number(limit) || 50, 1), 200), Math.max(Number(offset) || 0, 0));
-        return rows.map(tradeOf);
+        if (before) { where.push(`${k1} < ?`); args.push(before); }
+        if (after) {   // the rows after the cursor's row, in this order
+            const [a1, a2] = sort === 'filed' ? [after.filed, after.traded_on] : [after.traded_on, after.filed];
+            where.push(`(${k1} < ? OR (${k1} = ? AND (${k2} < ? OR (${k2} = ? AND (t.doc_id < ? OR (t.doc_id = ? AND t.row_no > ?))))))`);
+            args.push(a1, a1, a2, a2, after.doc_id, after.doc_id, after.row_no);
+        }
+        return await db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY ${k1} DESC, ${k2} DESC, t.doc_id DESC, t.row_no LIMIT ? OFFSET ?`)
+            .all(...args, limit, Math.max(Number(offset) || 0, 0));
+    }
+    const clamp = (limit) => Math.min(Math.max(Number(limit) || 50, 1), 200);
+
+    async function recent({ limit = 50, ...rest } = {}) {
+        return (await select({ ...rest, limit: clamp(limit) })).map(tradeOf);
+    }
+
+    /** A page of trades and `next`, the cursor for the page after it (null at the end); `cursor` is one readCursor() took back. */
+    async function page({ limit = 50, cursor = null, ...rest } = {}) {
+        const n = clamp(limit);
+        const sort = rest.sort === 'filed' ? 'filed' : 'traded';
+        const rows = await select({ ...rest, sort, after: cursor, limit: n + 1 });
+        const kept = rows.slice(0, n);
+        const last = kept[kept.length - 1];
+        return { data: kept.map(tradeOf), next: rows.length > n ? cursorOf(sort, last) : null };
     }
 
     /** The members who traded the most in the last `days`, by count, with their purchases and sales. */
@@ -358,7 +395,7 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         return s;
     }
 
-    return { tick, readIndex, readSenateIndex, readReport, recent, members, popular, late, member, symbol, stats };
+    return { tick, readIndex, readSenateIndex, readReport, recent, page, members, popular, late, member, symbol, stats };
 }
 
-module.exports = { createCongress, parsePtr, parseSenatePtr, senateName, amountOf, assetOf, KINDS, OWNERS, ASSET_TYPES };
+module.exports = { createCongress, readCursor, parsePtr, parseSenatePtr, senateName, amountOf, assetOf, KINDS, OWNERS, ASSET_TYPES };

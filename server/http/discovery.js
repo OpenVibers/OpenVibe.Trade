@@ -176,6 +176,7 @@ curl -fsS -H "Accept: text/markdown" "${site}/" | head -20
                 // The JSON data is what an agent came for: it stays in a main section, and its URL keeps its URL.
                 { title: 'Data', links: [
                     { title: 'Recent documents (JSON Feed)', url: abs('/feed.json') },
+                    { title: 'Everything new, in the order seen', url: abs('/api/v1/changes'), note: 'filings, insider rows, signals and Congress trades in one list; ?after=<next>&kinds=filing,insider,signal,congress&symbols=NVDA,TSLA&limit=100&wait=25 (wait answers as soon as something arrives); no prices' },
                 ] },
                 { title: 'Feeds', links: [
                     { title: 'Recent documents (RSS)', url: abs('/feed.xml'), note: 'per instrument, /i/<SYMBOL>/documents.xml, .atom and .json' },

@@ -188,6 +188,16 @@ function load(env = process.env) {
             pdftotext: String(env.TRADE_PDFTOTEXT || 'pdftotext'),
         },
 
+        // One list of everything new (domain/changes.js; GET /api/v1/changes?wait=): at most `waiting` clients wait at
+        // once, `waitingPerAddress` from one address; past either the answer comes at once. One check per checkMs per
+        // process wakes them. Rows are kept keepDays.
+        changes: {
+            waiting: Math.min(Math.max(int(env.TRADE_CHANGES_WAITING, 500), 0), 5000),
+            waitingPerAddress: Math.min(Math.max(int(env.TRADE_CHANGES_WAITING_PER_ADDRESS, 4), 0), 100),
+            checkMs: Math.min(Math.max(int(env.TRADE_CHANGES_CHECK_MS, 1000), 100), 5000),
+            keepDays: Math.min(Math.max(int(env.TRADE_CHANGES_KEEP_DAYS, 90), 14), 365),
+        },
+
         // Dossiers (domain/dossiers.js; 12-05): every intervalMs up to perTick people and members of Congress with fresh
         // activity get an AI-written profile (OpenVibe.AI trade.summarize_person), at most perDay a day for the site.
         dossiers: {
