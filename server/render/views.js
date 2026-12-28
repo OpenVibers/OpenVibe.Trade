@@ -22,6 +22,7 @@ const { html, raw, breadcrumbsHtml, paginationHtml } = require('openvibe-publish
 const showcase = require('openvibe-shared/showcase');
 const kit = require('openvibe-shared/kit');
 const glyphs = require('openvibe-shared/glyphs');
+const { withDate } = require('./dates');
 
 const ISO = (v) => (v == null ? null : (typeof v === 'number' ? new Date(v).toISOString() : String(v)));
 
@@ -191,7 +192,7 @@ function instrumentsTable({ instruments, latest = new Map(), latestDocs = new Ma
     // On a phone the time already fills its narrow column, so the number goes under the symbol instead (trade.css), where
     // the row is always taller than the symbol and it adds no line.
     const latestCell = (i, o, d) => (o
-        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? `, ${o.period}` : html`, ${when(o.observed_at)}`}${viewCount(i)}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
+        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? html`, ${withDate(o.period)}` : html`, ${when(o.observed_at)}`}${viewCount(i)}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
         : d ? html`<td><a href="${urls.path.instrument(i)}#${d.id}">${d.form_type ? html`<span class="badge">${d.form_type}</span> ` : ''}filed ${when(d.published_at || d.first_seen_at)}${viewCount(i)}</a></td>`
             : html`<td><span class="muted">on the SEC's company list${viewCount(i)}</span></td>`);
     const rows = instruments.map((i) => html`<tr${viewAttr(i)}>
@@ -271,7 +272,7 @@ function observationsList(instrument, observations, sourceNames = new Map()) {
         const sourceName = sourceNames.get(o.source.key) || o.source.key;
         const price = isPriceMetric(o.metric);
         const row = html`<li id="${o.id}" class="obs-item${o.freshness.stale ? ' is-stale' : ''}">
-<div class="obs-name">${labelOf(o.metric)}${o.period ? html` <span class="obs-period">(${o.period})</span>` : ''}</div>
+<div class="obs-name">${labelOf(o.metric)}${o.period ? html` <span class="obs-period">(${withDate(o.period)})</span>` : ''}</div>
 <div class="obs-value-row"><div class="obs-value"><data value="${o.value}">${grouped(o.value)}</data> <small>${o.unit}${o.currency && o.currency !== o.unit ? ` ${o.currency}` : ''}</small></div>
 <span class="ovk-badge ovk-badge--${o.freshness.stale ? 'warn' : 'ok'}" title="${freshnessTitle(o)}">${o.freshness.stale ? `stale${o.freshness.stale_since ? html` since ${shortWhen(o.freshness.stale_since)}` : ''}` : 'current'}</span></div>
 ${price ? html`<div class="obs-note">Not a live quote</div>` : ''}
@@ -487,7 +488,8 @@ ${documentsSection(instrument, documents, { pager: d.pager, urls })}
 // ── Sources ──────────────────────────────────────────────────────────────────
 
 function sourcesPage({ sources, sync }) {
-    return html`<h1>Source freshness</h1>
+    return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Sources' }]))}
+<h1>Source freshness</h1>
 <p class="lede">Every source Trade shows data from, with its last successful fetch. A stale source's data stays on the pages with its timestamps and a “stale since” label; it is never replaced with an invented value.</p>
 ${sourcesTable(sources, { caption: 'Sources and their freshness, computed with this site’s clock.' })}
 <p class="muted">Synchronisation with OpenVibe.Sources: ${!sync.enabled ? 'not configured' : sync.last_error ? html`failing since ${when(sync.last_error_at)} (${sync.last_error})` : sync.last_ok_at ? html`last succeeded ${when(sync.last_ok_at)}` : 'not run yet'}.</p>`;

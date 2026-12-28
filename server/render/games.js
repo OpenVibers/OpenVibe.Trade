@@ -5,6 +5,7 @@
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { chart } = require('./markets');
+const { stamp } = require('./dates');
 
 const coin = (v, unit) => {
     if (v == null || !Number.isFinite(Number(v))) return '–';
@@ -31,7 +32,7 @@ function gamesPage({ overviews }) {
 <h1>Game economies</h1>
 <p class="lede">What players pay for items inside games that publish their markets: the most traded, and what rose and fell today. ${NOTE}</p>
 ${overviews.map((o) => html`<section aria-labelledby="g-${o.game}"><h2 id="g-${o.game}"><a href="/games/${o.game}">${o.name}: the ${o.market}</a></h2>
-<p class="muted">${o.items.toLocaleString('en-US')} items${o.value_24h ? ` · ${coin(o.value_24h, o.coin)} traded a day` : ''}${o.as_of ? ` · read ${o.as_of.slice(0, 16).replace('T', ' ')} UTC from ${o.source}` : ''}</p>
+<p class="muted">${o.items.toLocaleString('en-US')} items${o.value_24h ? ` · ${coin(o.value_24h, o.coin)} traded a day` : ''}${o.as_of ? html` · read ${stamp(o.as_of)} from ${o.source}` : ''}</p>
 <div class="pp-grid"><div><h3>Most traded</h3>${itemsTable(o.traded.slice(0, 6), o)}</div><div><h3>Rising</h3>${itemsTable(o.gainers, o)}<h3>Falling</h3>${itemsTable(o.losers, o)}</div></div></section>`)}`;
 }
 
@@ -52,7 +53,7 @@ function itemPage({ it }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Game economies', url: '/games' }, { name: g.name, url: `/games/${it.game}` }, { name: it.name }]))}
 <h1>${it.name} <span class="name">${g.name}</span></h1>
 <p class="mk-now"><span class="mk-big">${coin(it.price, g.coin)}</span> ${change(it.change_24h_pct)} <small>24 h</small></p>
-<p class="muted">${g.buyWord} ${coin(it.buy, g.coin)} · ${g.sellWord} ${coin(it.sell, g.coin)}${it.as_of ? ` · as of ${it.as_of.slice(0, 16).replace('T', ' ')} UTC` : ''}, from ${g.source}. ${NOTE}</p>
+<p class="muted">${g.buyWord} ${coin(it.buy, g.coin)} · ${g.sellWord} ${coin(it.sell, g.coin)}${it.as_of ? html` · as of ${stamp(it.as_of)}` : ''}, from ${g.source}. ${NOTE}</p>
 <ul class="tr-chips" aria-label="Range">${['1d', '7d', '30d', '1y'].map((r) => html`<li>${r === it.range ? html`<span aria-current="true">${r}</span>` : html`<a href="${itemHref(it)}?range=${r}">${r}</a>`}</li>`)}</ul>
 ${it.points.length >= 2 ? raw(String(chart(it.points, { label: `${it.name} price` }))) : html`<p class="muted">A chart comes as hourly prices are kept (for the ${400} most traded items of each game).</p>`}
 <dl class="mk-facts">${it.volume_24h != null ? html`<dt>Traded a day</dt><dd>${Number(it.volume_24h).toLocaleString('en-US')} (${coin(it.value_24h, g.coin)})</dd>` : ''}${e.limit ? html`<dt>Buy limit</dt><dd>${e.limit} every 4 hours</dd>` : ''}${e.high_alch ? html`<dt>High alchemy</dt><dd>${coin(e.high_alch, g.coin)}</dd>` : ''}${e.members != null && it.game === 'osrs' ? html`<dt>Members only</dt><dd>${e.members ? 'Yes' : 'No'}</dd>` : ''}${e.tier ? html`<dt>Rarity</dt><dd>${String(e.tier).toLowerCase()}</dd>` : ''}${e.npc_sell_price ? html`<dt>Sells to an NPC for</dt><dd>${coin(e.npc_sell_price, g.coin)}</dd>` : ''}</dl>

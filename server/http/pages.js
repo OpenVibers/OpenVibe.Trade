@@ -24,7 +24,9 @@ const seo = require('openvibe-publishing/seo');
 const cache = require('openvibe-shared/cache-policy');
 const rateLimit = require('express-rate-limit');
 const { ApiError } = require('./errors');
-const { paginate } = require('openvibe-publishing/ssr');
+const { paginate, breadcrumbsHtml } = require('openvibe-publishing/ssr');
+const { FEEDS, trail } = require('../render/page-meta');
+const { elsewhere } = require('../render/elsewhere');
 const views = require('../render/views');
 const home = require('../render/home');
 const { SITE_SUMMARY } = require('../render/layout');
@@ -43,10 +45,14 @@ function createPages(ctx) {
     const listing = (path) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: 0 }, { policy: { minWords: 0 } });
 
     // What shipped on OpenVibe.Trade: the shared update log every OpenVibe site has.
-    define(router, 'get', '/updates', 'showUpdates', (req, res) => common.page(req, res, {
-        title: 'What shipped on OpenVibe.Trade', canonical: urls.abs('/updates'), decision: listing('/updates'),
-        body: frame.updatesBody({ service: 'trade', siteName: 'OpenVibe.Trade' }) + `<script src="${ovServe.url('shipped.js')}" defer></script>`,
-    }));
+    define(router, 'get', '/updates', 'showUpdates', (req, res) => {
+        const decision = listing('/updates');
+        common.page(req, res, {
+            title: 'What shipped on OpenVibe.Trade', canonical: urls.abs('/updates'), decision, feeds: FEEDS,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'What shipped' }], urls.abs, urls.abs('/updates'))].filter(Boolean),
+            body: breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'What shipped' }]) + frame.updatesBody({ service: 'trade', siteName: 'OpenVibe.Trade' }) + `<script src="${ovServe.url('shipped.js')}" defer></script>`,
+        });
+    });
     /** Each listed instrument's headline number (its latest price, close or rate, else its first metric), else its newest filing. */
     async function headlines(list, now) {
         const latest = new Map(await Promise.all(list.map(async (i) => {
@@ -63,7 +69,6 @@ function createPages(ctx) {
     }
     const withInstruments = async (docs) => await Promise.all(docs.map(async (d) => ({ document: documents.dto(d), instrument: await instruments.get(d.instrument_id) })));
     const DAY = 24 * 3600 * 1000;
-    const FEEDS = [{ type: 'rss', href: '/feed.xml', title: 'Recent documents (RSS)' }, { type: 'atom', href: '/atom.xml', title: 'Recent documents (Atom)' }, { type: 'json', href: '/feed.json', title: 'Recent documents (JSON Feed)' }];
 
     // A repeated/bracket/indexed query parameter takes its first value, in HTML and in the Markdown twin alike (server/first-query.js, shared with agent-pages).
 
@@ -122,10 +127,11 @@ function createPages(ctx) {
         const brief = /^\d{4}-\d{2}-\d{2}$/.test(String(req.params.date)) ? await ctx.marketBriefs.get(req.params.date) : null;
         if (!brief) return common.notFound(req, res);
         const canonical = urls.abs(`/market/${brief.date}`);
+        const decision = seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, ...ctx.marketBriefs.gateFacts(brief) }, { policy: { ...REVIEW_POLICY, minWords: 0 } });
         common.page(req, res, {
-            title: `Market brief, ${brief.date}`, canonical,
-            decision: seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: canonical, wordCount: 0, ...ctx.marketBriefs.gateFacts(brief) }, { policy: { ...REVIEW_POLICY, minWords: 0 } }),
+            title: `Market brief, ${brief.date}`, canonical, decision,
             description: `What changed across the US market on ${brief.date}, from the filings, figures and euro reference rates on OpenVibe.Trade. Written by OpenVibe.AI.`,
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Market brief' }], urls.abs, canonical)].filter(Boolean),
             body: home.marketBriefPage(brief),
         });
     });
@@ -141,7 +147,9 @@ function createPages(ctx) {
         common.page(req, res, {
             title: pageNo === 1 ? 'Companies and currencies' : `Companies and currencies, page ${pageNo}`, canonical: urls.abs(path), decision: listing(path),
             description: 'US-listed companies from the SEC\'s list and euro reference currencies, the newest filing or figure first, each with its source and time.',
-            feeds: FEEDS, styles: ['kit.css'], body: views.instrumentsPage({ page, urls, pager, ...await headlines(page.instruments, ctx.store.now()) }),
+            feeds: FEEDS, styles: ['kit.css'],
+            jsonLd: [trail(listing(path), [{ name: 'Trade', url: '/' }, { name: 'Companies and currencies' }], urls.abs, urls.abs(path))].filter(Boolean),
+            body: views.instrumentsPage({ page, urls, pager, ...await headlines(page.instruments, ctx.store.now()) }),
         });
     });
 
@@ -169,9 +177,10 @@ function createPages(ctx) {
         if (pager.outOfRange && total) return common.notFound(req, res);
         const path = pageNo === 1 ? base : `${base}${form ? '&' : '?'}page=${pageNo}`;
         const label = form ? (views.formLabel(form) ? `${views.formLabel(form)}s (${form})` : `${form} filings`) : 'SEC filings as they arrive';
+        const decision = form ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/filings'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing(path);
         common.page(req, res, {
-            title: pageNo === 1 ? label : `${label}, page ${pageNo}`, canonical: urls.abs(form ? '/filings' : path),
-            decision: form ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/filings'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing(path),
+            title: pageNo === 1 ? label : `${label}, page ${pageNo}`, canonical: urls.abs(form ? '/filings' : path), decision,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, ...(form ? [{ name: 'Filings', url: '/filings' }, { name: form }] : [{ name: 'Filings' }])], urls.abs, urls.abs(form ? '/filings' : path))].filter(Boolean),
             description: 'The newest SEC filings from EDGAR: annual and quarterly reports, current reports, proxies and prospectuses, each with when it was published and retrieved.',
             feeds: FEEDS, body: views.filingsPage({ docs, pager, form, counts, urls }),
         });
@@ -240,6 +249,8 @@ function createPages(ctx) {
             try { points = await ctx.markets.history(instrument.id, range); } catch (e) { return unread(e); }
             return { quote, range, keepMs: ctx.rights.keepMs(quote.source), symbol: instrument.symbol, archived, points };
         })();
+        // What else OpenVibe has on this company or currency, in the HTML the server sends (openvibe-shared/related).
+        const elsewhereHtml = await elsewhere(ctx, { q: `${instrument.name} ${instrument.symbol}`, decision, here: urls.instrument(instrument) });
         common.page(req, res, {
             title: `${instrument.symbol} — ${instrument.name}`,
             description: `${instrument.name} (${instrument.symbol}): observations with their observation times and sources, filings and source freshness. Information only.`,
@@ -263,7 +274,7 @@ function createPages(ctx) {
                 price,
                 briefs: { canAsk: ctx.briefs.enabled && Boolean(instrument.cik || data.observations.length || total) },
                 viewer, watchlists: signedIn ? await watchlists.forOwner(viewer.subject) : [], csrf: common.csrf(req), loginHref: common.loginHref(req), limits: config.limits,
-            }),
+            }) + elsewhereHtml,
         });
     });
 

@@ -9,7 +9,8 @@
  * The honesty rules of views.js hold: a number appears only with when it was observed and its source; a stale one
  * says so; AI text is labelled; nothing here is advice.
  */
-const { html, raw } = require('openvibe-publishing/ssr');
+const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
+const { day } = require('./dates');
 const showcase = require('openvibe-shared/showcase');
 const glyphs = require('openvibe-shared/glyphs');
 const { when, staleBadge, grouped, clip, formLabel, filingLine, instrumentsTable } = require('./views');
@@ -126,7 +127,7 @@ function homePanes(d, urls, known = null) {
     const people = require('./people');
     const mk = require('./markets');
     const games = require('./games');
-    const moverList = (list) => (list && list.length ? html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${people.personHref(m.person)}">${m.person.name}</a> ${m.symbol ? (hasPage(known, m.symbol) ? html`<a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a>` : m.symbol) : ''} <strong>${people.usd(m.value_usd)}</strong> <small>${m.trades} trade${m.trades === 1 ? '' : 's'} · last ${m.last}</small></li>`)}</ol>` : '');
+    const moverList = (list) => (list && list.length ? html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${people.personHref(m.person)}">${m.person.name}</a> ${m.symbol ? (hasPage(known, m.symbol) ? html`<a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a>` : m.symbol) : ''} <strong>${people.usd(m.value_usd)}</strong> <small>${m.trades} trade${m.trades === 1 ? '' : 's'} · last ${day(m.last)}</small></li>`)}</ol>` : '');
     const quoteRows = (list) => (list && list.length ? html`<ul class="mk-cards">${list.map((x) => html`<li><a href="/i/${encodeURIComponent(x.symbol)}"><strong>${x.name}</strong><span class="mk-big">${mk.money(x.price)}</span>${x.change_24h_pct == null ? '' : html`<span class="${x.change_24h_pct >= 0 ? 'mk-up' : 'mk-down'}">${x.change_24h_pct >= 0 ? '+' : ''}${Number(x.change_24h_pct).toFixed(2)}%</span>`}</a></li>`)}</ul>` : '');
     const gameRows = (list, unit) => (list && list.length ? html`<ol class="pp-movers">${list.map((x) => html`<li><a href="${games.itemHref(x)}">${x.name}</a> <strong>${x.price == null ? '–' : `${Number(x.price).toLocaleString('en-US', { maximumFractionDigits: 1 })} ${unit}`}</strong></li>`)}</ol>` : '');
     return [
@@ -179,7 +180,7 @@ function marketBriefTeaser(b) {
 
 /** One brief's own page: /market/<YYYY-MM-DD>, with the gate's noindex until a person reviews it. */
 function marketBriefPage(b) {
-    return html`<p class="muted"><a href="/">OpenVibe.Trade</a> · Market brief</p>
+    return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Market brief' }]))}
 <h1>Market brief, <time datetime="${b.date}">${b.date}</time> <span class="badge">${marketBriefLabel(b)}</span></h1>
 <p class="tr-lede">What changed across the market in the last 24 hours, in plain words, from the filings, figures and euro reference rates on OpenVibe.Trade.</p>
 ${marketBriefBody(b)}

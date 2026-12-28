@@ -5,6 +5,7 @@
  * every page says so, and nothing on them can buy, sell or hold anything.
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
+const { day, stamp } = require('./dates');
 
 const usd = (v, d = 2) => (v == null ? '–' : `${v < 0 ? '−' : ''}$${Math.abs(Number(v)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
 const pct = (v) => (v == null ? html`<span class="mk-flat">–</span>` : html`<span class="${v >= 0 ? 'mk-up' : 'mk-down'}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}%</span>`);
@@ -18,7 +19,7 @@ function boardTable(board) {
     if (!board.length) return html`<p class="empty">No portfolio is on the leaderboard yet. Show one of yours from its page (a portfolio joins after a day).</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Leaderboard"><table class="pp-table"><thead><tr><th scope="col" class="num">#</th><th scope="col">Portfolio</th><th scope="col" class="num">Return</th><th scope="col" class="num">Worth</th><th scope="col" class="num">Positions</th><th scope="col">Since</th></tr></thead>
 <tbody>${board.map((r) => html`<tr><td class="num" data-label="#">${r.rank}</td><td data-label="Portfolio"><a href="${href(r)}">${r.name}</a> <small>by ${r.shown_as}</small></td><td class="num" data-label="Return">${pct(r.return_pct)}</td>
-<td class="num" data-label="Worth">${usd(r.value, 0)} <small>of ${usd(r.cash_start, 0)}</small></td><td class="num" data-label="Positions">${r.positions}</td><td data-label="Since">${r.since.slice(0, 10)}</td></tr>`)}</tbody></table></div>`;
+<td class="num" data-label="Worth">${usd(r.value, 0)} <small>of ${usd(r.cash_start, 0)}</small></td><td class="num" data-label="Positions">${r.positions}</td><td data-label="Since">${day(r.since)}</td></tr>`)}</tbody></table></div>`;
 }
 
 function portfoliosPage({ signedIn, mine, board, csrf, loginHref, notice: n, cashStart }) {
@@ -46,13 +47,13 @@ function portfolioPage({ s, mine, csrf, notice: n, shownAsDefault = '' }) {
 <p class="lede">${mine ? (s.public ? `On the leaderboard as ${s.public_name}.` : 'Only you can see this portfolio.') : `${s.public_name}'s paper portfolio, shown on the leaderboard.`}</p>
 <p class="muted">${PAPER}</p>
 ${notice(n)}
-<p class="pf-total"><span class="mk-big">${usd(s.value)}</span> ${pct(s.return_pct)} <small>since ${s.created_at.slice(0, 10)}, from ${usd(s.cash_start, 0)}</small></p>
+<p class="pf-total"><span class="mk-big">${usd(s.value)}</span> ${pct(s.return_pct)} <small>since ${day(s.created_at)}, from ${usd(s.cash_start, 0)}</small></p>
 ${s.unpriced && s.unpriced.length ? html`<p class="muted">Worth not known: Trade has no price it may show for ${s.unpriced.join(', ')} right now.${s.public ? ' It is not ranked until it has one.' : ''}</p>` : ''}
 <dl class="mk-facts"><dt>Cash</dt><dd>${usd(s.cash)}</dd><dt>In positions</dt><dd>${usd(s.held)}</dd>${s.realized ? html`<dt>Gained on what was taken out</dt><dd>${usd(s.realized)}</dd>` : ''}</dl>
 <section aria-labelledby="pf-pos"><h2 id="pf-pos">Positions</h2>
 ${s.positions.length ? html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Positions"><table class="pp-table"><thead><tr><th scope="col">Holding</th><th scope="col" class="num">Quantity</th><th scope="col" class="num">Average cost</th><th scope="col" class="num">Price</th><th scope="col" class="num">Worth</th><th scope="col" class="num">Gain</th>${mine ? html`<th scope="col"><span class="sr-only">Take out</span></th>` : ''}</tr></thead>
 <tbody>${s.positions.map((x) => html`<tr><td data-label="Holding"><span><a href="/i/${encodeURIComponent(x.symbol)}">${x.symbol}</a> <small>${x.name}</small></span></td><td class="num" data-label="Quantity">${qty(x.quantity)}</td>
-<td class="num" data-label="Average cost">${usd(x.average_cost)}</td><td class="num" data-label="Price"><span>${usd(x.price)}${x.price_as_of ? html` <small>${x.price_as_of.slice(0, 10)}</small>` : ''}</span></td><td class="num" data-label="Worth">${usd(x.value)}</td>
+<td class="num" data-label="Average cost">${usd(x.average_cost)}</td><td class="num" data-label="Price"><span>${usd(x.price)}${x.price_as_of ? html` <small>${day(x.price_as_of)}</small>` : ''}</span></td><td class="num" data-label="Worth">${usd(x.value)}</td>
 <td class="num" data-label="Gain"><span>${usd(x.gain)} ${pct(x.gain_pct)}</span></td>${mine ? html`<td data-label="Take out"><form method="post" action="/portfolios/take" class="pf-inline">${csrfField(csrf)}${id}<input type="hidden" name="symbol" value="${x.symbol}"><input type="hidden" name="all" value="1"><button type="submit">Take all out</button></form></td>` : ''}</tr>`)}</tbody></table></div>`
         : html`<p class="empty">${mine ? 'Nothing in it yet: add something below.' : 'Nothing in it right now.'}</p>`}</section>
 ${mine ? html`<section aria-labelledby="pf-add"><h2 id="pf-add">Add or take out</h2>
@@ -62,7 +63,7 @@ ${mine ? html`<section aria-labelledby="pf-add"><h2 id="pf-add">Add or take out<
 <label>or how many <input name="quantity" inputmode="decimal" placeholder="10"></label>
 <div class="pf-buttons"><button type="submit" class="btn">Add</button><button type="submit" formaction="/portfolios/take">Take out</button></div></form>
 <p class="muted">Each move is at the latest price Trade shows (a stock's last close, a coin's from the last few minutes), kept with its time and source.</p></section>` : ''}
-${s.moves.length ? html`<section aria-labelledby="pf-moves"><h2 id="pf-moves">Moves</h2><ul class="pp-holdings">${s.moves.map((m) => html`<li>${m.at.slice(0, 16).replace('T', ' ')} UTC: ${m.quantity > 0 ? 'added' : 'took out'} ${qty(Math.abs(m.quantity))} <a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a> at ${usd(m.price)} <small>(${m.source}, ${m.price_as_of.slice(0, 10)})</small></li>`)}</ul></section>` : ''}
+${s.moves.length ? html`<section aria-labelledby="pf-moves"><h2 id="pf-moves">Moves</h2><ul class="pp-holdings">${s.moves.map((m) => html`<li>${stamp(m.at)}: ${m.quantity > 0 ? 'added' : 'took out'} ${qty(Math.abs(m.quantity))} <a href="/i/${encodeURIComponent(m.symbol)}">${m.symbol}</a> at ${usd(m.price)} <small>(${m.source}, ${day(m.price_as_of)})</small></li>`)}</ul></section>` : ''}
 ${mine ? html`<section aria-labelledby="pf-set"><h2 id="pf-set">Settings</h2>
 <form method="post" action="/portfolios/show" class="pf-form">${csrfField(csrf)}${id}
 ${s.public ? html`<input type="hidden" name="on" value="0"><button type="submit">Take it off the leaderboard</button>`

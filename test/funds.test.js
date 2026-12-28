@@ -79,7 +79,7 @@ const cover = (period, total, n) => `<edgarSubmission><formData><coverPage><repo
         assert.match(list.text, /<a href="\/f\/42-test-capital"><strong>Test Capital<\/strong><\/a> <span class="muted">Tess Investor<\/span>/);
         assert.strictEqual((await t.get('/f/42')).headers.get('location'), '/f/42-test-capital');
         const page = await t.get('/f/42-test-capital');
-        assert.match(page.text, /\$3,500<\/strong> <span>in 3 holdings at the end of the quarter to 2026-09-30, from \$3,100 the quarter before/);
+        assert.match(page.text, /\$3,500<\/strong> <span>in 3 holdings at the end of the quarter to <time datetime="2026-09-30">2026-09-30<\/time>, from \$3,100 the quarter before/);
         assert.match(page.text, /Cut \(-37\.5%\)/);
         assert.match(page.text, /Sold out since the quarter before/);
         assert.strictEqual((await t.get('/f/42-test-capital.json')).json().positions.length, 3);

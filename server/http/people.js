@@ -16,6 +16,8 @@ const { define } = require('./routes');
 const views = require('../render/people');
 const { symbolsOf } = require('../render/tickers');
 const { STYLES } = views;
+const { FEEDS, trail, profilePage } = require('../render/page-meta');
+const { elsewhere } = require('../render/elsewhere');
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const KINDS = ['big_sale', 'stake_sold', 'first_sale', 'cluster_selling', 'own_money_buy'];
@@ -41,10 +43,12 @@ function createPeoplePages(ctx) {
             q ? people.search(q) : null,
         ]);
         if (!q) pub(res);
+        const decision = q ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/people'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/people');
         common.page(req, res, {
-            title: q ? `People named ${q}` : 'People and their stocks', canonical: urls.abs('/people'),
-            decision: q ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/people'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/people'),
+            title: q ? `People named ${q}` : 'People and their stocks', canonical: urls.abs('/people'), decision,
             description: 'Chief executives, directors and big owners from SEC filings: what they hold, what they buy and sell, and when they sell off.',
+            feeds: FEEDS,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People' }], urls.abs, urls.abs('/people'))].filter(Boolean),
             inlineStyles: [STYLES], body: views.peoplePage({ stats, sellers, buyers, signals, newest, q, found, known: await instruments.existing(symbolsOf(sellers, buyers, signals, newest)) }),
         });
     });
@@ -63,10 +67,17 @@ function createPeoplePages(ctx) {
         if (key !== canonical.slice(3)) return res.redirect(301, canonical);
         if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
         pub(res);
+        const decision = listing(canonical, 300);
+        const here = urls.abs(canonical);
         common.page(req, res, {
-            title: `${p.name}: stocks, trades and holdings`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
+            title: `${p.name}: stocks, trades and holdings`, canonical: here, decision,
             description: `${p.name}${p.roles[0] ? `, ${p.roles[0].title || (p.roles[0].director ? 'director' : 'insider')} of ${p.roles[0].issuer}` : ''}: holdings, every trade reported to the SEC, and their portfolio from the filings.`,
-            inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) }),
+            feeds: FEEDS,
+            // What the page is (a person's profile), where it sits, and what else OpenVibe has on them, all in the HTML.
+            jsonLd: [profilePage({ name: p.name, url: here, identifier: `SEC CIK ${p.cik}`, entity: p.kind === 'entity' }),
+                trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }], urls.abs, here)].filter(Boolean),
+            inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) })
+                + await elsewhere(ctx, { q: p.name, decision, here }),
         });
     });
 
@@ -80,10 +91,12 @@ function createPeoplePages(ctx) {
         const { f, rows, next } = await insiders(req);
         pub(res, 60);
         const plain = f.side === 'all' && !f.min && !f.symbol && !f.before;
+        const decision = plain ? listing('/insiders') : seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/insiders'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } });
         common.page(req, res, {
-            title: 'Insider trades as they are filed', canonical: urls.abs('/insiders'),
-            decision: plain ? listing('/insiders') : seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/insiders'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }),
+            title: 'Insider trades as they are filed', canonical: urls.abs('/insiders'), decision,
             description: 'Insider buys and sells on the market from SEC Form 4 filings, newest first: who, which company, how many shares, at what price.',
+            feeds: FEEDS,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'Insider trades' }], urls.abs, urls.abs('/insiders'))].filter(Boolean),
             inlineStyles: [STYLES], body: views.insidersPage({ rows, filter: f, next, known: await instruments.existing(symbolsOf(rows, [f])) }),
         });
     });
@@ -102,18 +115,24 @@ function createPeoplePages(ctx) {
     define(router, 'get', '/signals', 'showSignals', async (req, res) => {
         const { kinds, list, next } = await signalsOf(req);
         pub(res, 60);
+        const decision = kinds.length ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/signals'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/signals');
         common.page(req, res, {
-            title: 'Signals from insider filings', canonical: urls.abs('/signals'), decision: kinds.length ? seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs('/signals'), wordCount: 0, noindex: true }, { policy: { minWords: 0 } }) : listing('/signals'),
+            title: 'Signals from insider filings', canonical: urls.abs('/signals'), decision,
             description: 'When insiders sell a big share of their stake, sell for the first time in years, sell together, or buy with their own money.',
+            feeds: FEEDS,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'Signals' }], urls.abs, urls.abs('/signals'))].filter(Boolean),
             inlineStyles: [STYLES], body: views.signalsPage({ list, kinds, next, known: await instruments.existing(symbolsOf(list)) }),
         });
     });
     define(router, 'get', '/news', 'showNews', async (req, res) => {
         const list = ctx.news ? await ctx.news.recent({ limit: 60 }) : [];
         pub(res, 120);
+        const decision = listing('/news');
         common.page(req, res, {
-            title: 'News about the people and companies moving', canonical: urls.abs('/news'), decision: listing('/news'),
+            title: 'News about the people and companies moving', canonical: urls.abs('/news'), decision,
             description: 'News about insiders and companies with fresh signals from SEC filings, as OpenVibe.Exchange search finds it.',
+            feeds: FEEDS,
+            jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'News' }], urls.abs, urls.abs('/news'))].filter(Boolean),
             inlineStyles: [STYLES], body: views.newsPage({ list, known: await instruments.existing(symbolsOf(list.map((n) => n.subject))) }),
         });
     });

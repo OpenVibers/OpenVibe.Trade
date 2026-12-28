@@ -11,6 +11,7 @@ const { define } = require('./routes');
 const views = require('../render/games');
 const people = require('../render/people');
 const markets = require('../render/markets');
+const { FEEDS, trail } = require('../render/page-meta');
 
 const SORTS = ['traded', 'gainers', 'losers', 'price', 'name'];
 const styles = () => [people.STYLES, markets.STYLES];
@@ -23,9 +24,11 @@ function createGamesPages(ctx) {
         const overviews = [];
         for (const game of Object.keys(g.GAMES)) overviews.push(await g.overview(game));
         res.set('Cache-Control', 'public, max-age=300');
+        const gate = decision('/games');
         common.page(req, res, {
-            title: 'Game economies: in-game prices', canonical: urls.abs('/games'), decision: decision('/games'),
+            title: 'Game economies: in-game prices', canonical: urls.abs('/games'), decision: gate,
             description: 'What players pay for items in Old School RuneScape\'s Grand Exchange and Hypixel SkyBlock\'s bazaar: the most traded, rising and falling.',
+            feeds: FEEDS, jsonLd: [trail(gate, [{ name: 'Trade', url: '/' }, { name: 'Game economies' }], urls.abs, urls.abs('/games'))].filter(Boolean),
             inlineStyles: styles(), body: views.gamesPage({ overviews }),
         });
     });
@@ -37,9 +40,11 @@ function createGamesPages(ctx) {
         const page = Math.min(50, Math.max(1, parseInt(req.query.page, 10) || 1));
         const list = await g.list(req.params.game, { sort, q, limit: 50, offset: (page - 1) * 50 });
         res.set('Cache-Control', 'public, max-age=300');
+        const gate = decision(`/games/${o.game}`, sort === 'traded' && !q && page === 1);
         common.page(req, res, {
-            title: `${o.name}: ${o.market} prices`, canonical: urls.abs(`/games/${o.game}`), decision: decision(`/games/${o.game}`, sort === 'traded' && !q && page === 1),
+            title: `${o.name}: ${o.market} prices`, canonical: urls.abs(`/games/${o.game}`), decision: gate,
             description: `${o.name}'s ${o.market}: ${o.items} items' prices in ${o.coin}, the most traded and today's moves.`,
+            feeds: FEEDS, jsonLd: [trail(gate, [{ name: 'Trade', url: '/' }, { name: 'Game economies', url: '/games' }, { name: o.name }], urls.abs, urls.abs(`/games/${o.game}`))].filter(Boolean),
             inlineStyles: styles(), body: views.gamePage({ o, list, sort, q, page }),
         });
     });
@@ -51,9 +56,11 @@ function createGamesPages(ctx) {
         const canonical = `/games/${it.game}/${encodeURIComponent(it.id)}-${it.slug}`;
         if (req.path !== canonical) return res.redirect(301, canonical + (req.query.range ? `?range=${range}` : ''));
         res.set('Cache-Control', 'public, max-age=300');
+        const gate = decision(canonical, range === '7d');
         common.page(req, res, {
-            title: `${it.name}: ${it.market.name} ${it.market.market} price`, canonical: urls.abs(canonical), decision: decision(canonical, range === '7d'),
+            title: `${it.name}: ${it.market.name} ${it.market.market} price`, canonical: urls.abs(canonical), decision: gate,
             description: `${it.name} in ${it.market.name}: the ${it.market.market} price in ${it.market.coin}, its 24-hour change, how much trades a day, and its chart.`,
+            feeds: FEEDS, jsonLd: [trail(gate, [{ name: 'Trade', url: '/' }, { name: 'Game economies', url: '/games' }, { name: it.market.name, url: `/games/${it.game}` }, { name: it.name }], urls.abs, urls.abs(canonical))].filter(Boolean),
             inlineStyles: styles(), body: views.itemPage({ it }),
         });
     });

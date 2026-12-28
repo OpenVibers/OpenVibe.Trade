@@ -15,6 +15,7 @@ const { define } = require('./routes');
 const views = require('../render/congress');
 const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
+const { FEEDS, trail, profilePage } = require('../render/page-meta');
 const { readCursor } = require('../domain/congress');
 
 const PER_PAGE = 50;
@@ -38,9 +39,11 @@ function createCongressPages(ctx) {
         res.set('Cache-Control', 'public, max-age=300');
         const path = views.listHref({ side, chamber });
         const who = chamber === 'senate' ? 'the Senate' : chamber === 'house' ? 'the House' : 'Congress';
+        const decision = listing(path);
         common.page(req, res, {
             title: side === 'P' ? `What ${who} is buying` : side === 'S' ? `What ${who} is selling` : chamber === 'senate' ? 'Senators\' stock trades' : chamber === 'house' ? 'The House\'s stock trades' : 'Congress\'s stock trades',
-            canonical: urls.abs(views.listHref({ side, chamber, page })), decision: listing(path),
+            canonical: urls.abs(views.listHref({ side, chamber, page })), decision,
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Congress' }], urls.abs, urls.abs(views.listHref({ side, chamber, page })))].filter(Boolean),
             description: 'What members of the House and senators bought and sold, from their STOCK Act reports: every trade with its range, the most traded companies and the most active members.',
             inlineStyles: [people.STYLES, views.STYLES], body: views.congressPage({ trades: trades.slice(0, PER_PAGE), more: trades.length > PER_PAGE, popular, members, stats, late, side, chamber, page,
                 known: await instruments.existing(symbolsOf(trades, popular)) }),
@@ -59,9 +62,13 @@ function createCongressPages(ctx) {
         res.set('Cache-Control', 'public, max-age=300');
         if (json) return res.json({ ...d, news, dossier });
         if (key !== canonical.slice('/congress/'.length)) return res.redirect(301, canonical);
+        const decision = listing(canonical, 300);
+        const here = urls.abs(canonical);
         common.page(req, res, {
-            title: `${d.member.name}: stock trades`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
+            title: `${d.member.name}: stock trades`, canonical: here, decision,
             description: `${d.member.name} (${views.seat(d.member)}): every stock trade reported under the STOCK Act, by company, with each range and report.`,
+            feeds: FEEDS,
+            jsonLd: [profilePage({ name: d.member.name, url: here }), trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Congress', url: '/congress' }, { name: d.member.name }], urls.abs, here)].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news, dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
         });
     });
