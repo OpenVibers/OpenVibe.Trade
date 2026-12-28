@@ -122,7 +122,7 @@ const rowsOf = (j) => Object.values(j).find((v) => Array.isArray(v));   // how o
             assert.strictEqual(r.status, 400);
             assert.strictEqual(r.json().code, 'query.unknown_parameter');
             assert.deepStrictEqual(r.json().unknown, ['symbl']);
-            assert.deepStrictEqual(r.json().known, ['after', 'kinds', 'symbols', 'limit', 'wait']);
+            assert.deepStrictEqual(r.json().known, ['after', 'kinds', 'symbols', 'limit', 'wait', 'as_of']);
             assert.strictEqual(changes.waiting(), 0, 'and it is not held');
             assert.strictEqual((await get('?after=&kinds=insider&symbols=TSLA&limit=1&wait=0&utm_source=x')).status, 200);
         });

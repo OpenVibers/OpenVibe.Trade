@@ -17,6 +17,7 @@ const { newId } = require('./helpers');
 const { parseSubmission, displayName, isEntity, tickerOf, CODES } = require('./form4');
 const { newYorkDay, ZONE } = require('./sec-time');
 const { ApiError } = require('../http/errors');
+const { versionJoin, restored } = require('../http/as-of');
 
 const COMMON = /\b(common|ordinary|class [a-c]\b|capital stock|shares?)\b/i;
 const NOT_COMMON = /\b(option|warrant|right|unit|rsu|restricted stock unit|preferred|note|debenture|performance|phantom|swap|convertible)\b/i;
@@ -51,6 +52,9 @@ const ROW_DAY = "COALESCE(LEAST(r.tx_date, r.filed), '')";
 const ROW_COLS = [ROW_DAY, 'COALESCE(r.accepted_at, 0)', 'r.accession', 'r.person_id', 'r.seq'];
 const ROW_FROM = `trade_insider_rows r JOIN trade_people p ON p.id = r.person_id
     LEFT JOIN trade_insider_filings tf ON tf.accession = r.accession LEFT JOIN trade_instruments ti ON ti.cik = r.issuer_cik`;
+
+// The signals putSignal rewrites as later filings arrive (the others are one filing's row and never change).
+const REWRITTEN = new Set(['stake_sold', 'cluster_selling', 'first_sale']);
 
 const SIGNALS = Object.freeze({
     big_sale: { min_usd: 1_000_000 },
@@ -333,9 +337,11 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
 
     /**
      * The newest rows across everyone: market buys and sells by default. → { rows, next }: next is the cursor of the
-     * page after this one (null at the end). `since` (ms): only rows from filings first seen at or after it.
+     * page after this one (null at the end). `since` (ms): only rows from filings first seen at or after it. `asOf`
+     * ({ at, kept }, http/as-of.js): only rows first seen and recorded by then, each as it read then; changed_since
+     * where it may have been rewritten before Trade kept earlier values (the one such rewrite: 0023's acceptance times).
      */
-    async function feedPage({ codes = ['P', 'S'], symbol = null, issuer = null, minUsd = 0, before = null, cursor = null, since = null, limit = 50 } = {}) {
+    async function feedPage({ codes = ['P', 'S'], symbol = null, issuer = null, minUsd = 0, before = null, cursor = null, since = null, asOf = null, limit = 50 } = {}) {
         const where = ['NOT r.derivative', 'NOT r.holding'];
         const args = [];
         if (codes && codes.length) { where.push(`r.code IN (${codes.map(() => '?').join(', ')})`); args.push(...codes); }
@@ -346,11 +352,17 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
         const key = readCursor('i', cursor);
         if (key) { where.push(`(${ROW_COLS.join(', ')}) < (?, ?, ?, ?, ?)`); args.push(...key); }
         if (since != null) { where.push('tf.seen_at >= ?'); args.push(since); }
+        if (asOf) { where.push('GREATEST(COALESCE(tf.seen_at, 0), r.recorded_at) <= ?'); args.push(asOf.at); }
         const size = Math.max(1, Math.min(200, limit));
-        const got = await db.prepare(`SELECT r.*, p.name, p.slug, tf.seen_at AS first_seen, ti.symbol AS instrument_symbol, ${ROW_DAY} AS sort_day FROM ${ROW_FROM}
-            WHERE ${where.join(' AND ')} ORDER BY ${ROW_COLS.map((c) => `${c} DESC`).join(', ')} LIMIT ?`).all(...args, size + 1);
+        // as_of: the row's own stored symbol only (an instrument added later would change the answer).
+        const got = await db.prepare(`SELECT r.*, p.name, p.slug, tf.seen_at AS first_seen, ${asOf ? 'NULL' : 'ti.symbol'} AS instrument_symbol, ${ROW_DAY} AS sort_day${asOf ? ', ver.as_of_old' : ''}
+            FROM ${ROW_FROM} ${asOf ? versionJoin('insider', "r.accession || ':' || r.person_id || ':' || r.seq") : ''}
+            WHERE ${where.join(' AND ')} ORDER BY ${ROW_COLS.map((c) => `${c} DESC`).join(', ')} LIMIT ?`).all(...(asOf ? [asOf.at] : []), ...args, size + 1);
         const last = got.length > size ? got[size - 1] : null;
-        return { rows: got.slice(0, size).map(rowView), next: last && cursorOf('i', [last.sort_day, Number(last.accepted_at || 0), last.accession, last.person_id, Number(last.seq)]) };
+        const view = asOf
+            ? (r) => ({ ...rowView(restored(r)), changed_since: asOf.at < asOf.kept && Number(r.recorded_at) < asOf.kept && r.accepted_at != null })
+            : rowView;
+        return { rows: got.slice(0, size).map(view), next: last && cursorOf('i', [last.sort_day, Number(last.accepted_at || 0), last.accession, last.person_id, Number(last.seq)]) };
     }
     const feed = async (o) => (await feedPage(o)).rows;
 
@@ -375,22 +387,31 @@ function createPeople({ store, edgar = null, log = console, signals = SIGNALS, q
         };
     }
 
-    /** Signals, newest first → { list, next } (as feedPage). accepted_at is the filing's that made it, when the signal names one. */
-    async function signalPage({ kinds = null, before = null, cursor = null, since = null, limit = 50 } = {}) {
+    /**
+     * Signals, newest first → { list, next } (as feedPage). accepted_at is the filing's that made it, when the signal
+     * names one. asOf as feedPage's: the day a signal sorts by is the one it had then (a run of sales moves it later).
+     */
+    async function signalPage({ kinds = null, before = null, cursor = null, since = null, asOf = null, limit = 50 } = {}) {
+        const day = asOf ? "COALESCE(ver.as_of_old->>'on_date', s.on_date)" : 's.on_date';
         const where = ['true'];
         const args = [];
         if (kinds && kinds.length) { where.push(`s.kind IN (${kinds.map(() => '?').join(', ')})`); args.push(...kinds); }
-        if (before) { where.push('s.on_date < ?'); args.push(before); }
+        if (before) { where.push(`${day} < ?`); args.push(before); }
         const key = readCursor('s', cursor);
-        if (key) { where.push('(s.on_date, s.created_at, s.id) < (?, ?, ?)'); args.push(...key); }
+        if (key) { where.push(`(${day}, s.created_at, s.id) < (?, ?, ?)`); args.push(...key); }
         if (since != null) { where.push('s.created_at >= ?'); args.push(since); }
+        if (asOf) { where.push('s.created_at <= ?'); args.push(asOf.at); }
         const size = Math.max(1, Math.min(200, limit));
-        const got = await db.prepare(`SELECT s.*, p.name, p.slug, ti.symbol AS instrument_symbol,
+        const got = (await db.prepare(`SELECT s.*, p.name, p.slug, ${asOf ? 'NULL' : 'ti.symbol'} AS instrument_symbol${asOf ? ', ver.as_of_old' : ''},
                 (SELECT max(r.accepted_at) FROM trade_insider_rows r WHERE r.accession = s.data->>'accession') AS accepted_at
             FROM trade_insider_signals s LEFT JOIN trade_people p ON p.id = s.person_id LEFT JOIN trade_instruments ti ON ti.cik = s.issuer_cik
-            WHERE ${where.join(' AND ')} ORDER BY s.on_date DESC, s.created_at DESC, s.id DESC LIMIT ?`).all(...args, size + 1);
+            ${asOf ? versionJoin('signal', 's.id') : ''}
+            WHERE ${where.join(' AND ')} ORDER BY ${day} DESC, s.created_at DESC, s.id DESC LIMIT ?`).all(...(asOf ? [asOf.at] : []), ...args, size + 1))
+            .map((s) => (asOf ? restored(s) : s));
         const last = got.length > size ? got[size - 1] : null;
-        return { list: got.slice(0, size).map(signalView), next: last && cursorOf('s', [last.on_date, Number(last.created_at), last.id]) };
+        // Rewritten in place as later filings came, before earlier values were kept: may read otherwise now.
+        const view = asOf ? (s) => ({ ...signalView(s), changed_since: asOf.at < asOf.kept && Number(s.created_at) < asOf.kept && REWRITTEN.has(s.kind) }) : signalView;
+        return { list: got.slice(0, size).map(view), next: last && cursorOf('s', [last.on_date, Number(last.created_at), last.id]) };
     }
     const recentSignals = async (o) => (await signalPage(o)).list;
 

@@ -43,16 +43,19 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
     const perAddress = config.waitingPerAddress == null ? 4 : config.waitingPerAddress;
     const checkMs = config.checkMs || 1000;
     const COLS = 'tx, id, kind, first_seen_at, published_at, symbol, cik, form, items, title, url, source, corrects';
+    // as_of (ms, or null): only rows first seen and stored by then. A row is never rewritten (a revision is a row of its
+    // own that corrects the last); one Sources has removed since is not shown, then or now.
+    const KNOWN = 'AND (@asof::bigint IS NULL OR (first_seen_at <= @asof::bigint AND stored_at <= @asof::bigint))';
     const q = {
         horizon: db.prepare('SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint AS h'),
         head: db.prepare('SELECT tx, id FROM trade_changes WHERE tx < ? ORDER BY tx DESC, id DESC LIMIT 1'),
         exists: db.prepare('SELECT 1 AS ok FROM trade_changes WHERE id = ? AND tx = ?'),
         purged: db.prepare('SELECT cursor FROM trade_sync_state WHERE name = ?'),
         oldest: db.prepare('SELECT first_seen_at FROM trade_changes ORDER BY tx, id LIMIT 1'),
-        after: db.prepare(`SELECT ${COLS} FROM trade_changes WHERE tx < @h AND (tx, id) > (@tx, @id) AND retracted_at IS NULL
+        after: db.prepare(`SELECT ${COLS} FROM trade_changes WHERE tx < @h AND (tx, id) > (@tx, @id) AND retracted_at IS NULL ${KNOWN}
             AND (@kinds::text[] IS NULL OR kind = ANY(@kinds::text[])) AND (@symbols::text[] IS NULL OR symbol = ANY(@symbols::text[]))
             ORDER BY tx, id LIMIT @limit`),
-        newest: db.prepare(`SELECT * FROM (SELECT ${COLS} FROM trade_changes WHERE tx < @h AND retracted_at IS NULL
+        newest: db.prepare(`SELECT * FROM (SELECT ${COLS} FROM trade_changes WHERE tx < @h AND retracted_at IS NULL ${KNOWN}
             AND (@kinds::text[] IS NULL OR kind = ANY(@kinds::text[])) AND (@symbols::text[] IS NULL OR symbol = ANY(@symbols::text[]))
             ORDER BY tx DESC, id DESC LIMIT @limit) newest ORDER BY tx, id`),
         cut: db.prepare('SELECT max(tx) AS tx FROM trade_changes WHERE stored_at < ?'),
@@ -78,10 +81,14 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
     const head = async () => headBelow(Number((await q.horizon.get()).h));
 
     /**
-     * { after?, kinds?, symbols?, limit } → { rows, next }. Without after: the newest rows (oldest first) and the cursor
-     * to go on from. Throws ChangesError 400 (malformed or unknown cursor) or 410 (older than what is kept).
+     * { after?, kinds?, symbols?, limit, asOf? } → { rows, next }. Without after: the newest rows (oldest first) and the
+     * cursor to go on from. asOf ({ at }, http/as-of.js): only what was known then. Throws ChangesError 400 (malformed
+     * or unknown cursor) or 410 (a cursor or as_of older than what is kept).
      */
-    async function page({ after = null, kinds = null, symbols = null, limit = 100 } = {}) {
+    async function page({ after = null, kinds = null, symbols = null, limit = 100, asOf = null } = {}) {
+        if (asOf && asOf.at < store.now() - keepDays * DAY) {
+            throw new ChangesError(410, 'changes.as_of_expired', `This list keeps ${keepDays} days, so an older as_of would not get the same answer twice; ask /api/v1/insiders, /signals or /congress/trades.`, { history_begins: await beginning() });
+        }
         let from = null;
         if (after != null) {
             from = parseCursor(after);
@@ -95,7 +102,7 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
             if (!isStart && !(await q.exists.get(from.id, from.tx))) throw new ChangesError(400, 'changes.cursor_unknown', 'No row of this list has that cursor');
         }
         const h = Number((await q.horizon.get()).h);
-        const p = { h, kinds: kinds && kinds.length ? kinds : null, symbols: symbols && symbols.length ? symbols : null, limit };
+        const p = { h, kinds: kinds && kinds.length ? kinds : null, symbols: symbols && symbols.length ? symbols : null, limit, asof: asOf ? asOf.at : null };
         const rows = from ? await q.after.all({ ...p, tx: from.tx, id: from.id }) : await q.newest.all(p);
         let next;
         if (from && rows.length === limit) next = rows[rows.length - 1];
@@ -105,7 +112,7 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
             const top = await headBelow(h);
             next = top && (!from || behind(from, top)) ? top : from;
         }
-        return { rows: rows.map(dto), next: next ? key(next.tx, next.id) : (await beginning()).cursor };
+        return { rows: rows.map(asOf ? (r) => ({ ...dto(r), changed_since: false }) : dto), next: next ? key(next.tx, next.id) : (await beginning()).cursor };
     }
 
     // ── Waiting ──

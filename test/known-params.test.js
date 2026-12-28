@@ -37,7 +37,7 @@ const at = (path) => `/api/v1${path.replace(':symbol', 'ACME').replace(':game', 
         }
         const two = (await t.get('/api/v1/insiders?symbl=ACME&sice=2026-01-01')).json();
         assert.deepStrictEqual(two.unknown, ['symbl', 'sice']);
-        assert.match(two.detail, /the parameters "symbl", "sice"\. It knows: side, min, min_usd, symbol, before, limit, cursor, since\./);
+        assert.match(two.detail, /the parameters "symbl", "sice"\. It knows: side, min, min_usd, symbol, before, limit, cursor, since, as_of\./);
         assert.match((await t.get('/api/v1/funds?x=1')).json().detail, /It takes no parameters\./);
     });
 
