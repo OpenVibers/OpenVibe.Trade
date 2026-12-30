@@ -18,9 +18,11 @@ const { hasPage } = require('./tickers');
 
 const count = (n) => Number(n).toLocaleString('en-US');
 
+// Each section is a block of the home's fold (data-ov-fold, openvibe-shared docs/fold.md; the root is in homePage): on a
+// fresh visit it is drawn as the reader comes near it. Its HTML is always whole.
 function section({ id, title, lede, more, body, note }) {
     if (!body) return '';
-    return html`<section class="tr-sec" aria-labelledby="${id}-h">
+    return html`<section class="tr-sec" data-ov-fold="${id}" aria-labelledby="${id}-h">
 <div class="tr-head"><h2 id="${id}-h">${title}</h2>${more ? html`<a class="tr-more" href="${more.href}"><span class="tr-link-label">${more.label}</span><span aria-hidden="true">${raw(glyphs.svg('arrow-right', { size: 14 }))}</span></a>` : ''}</div>
 ${lede ? html`<p class="tr-lede">${lede}</p>` : ''}
 ${raw(String(body))}
@@ -216,12 +218,12 @@ function homePage(d, urls, known = null) {
     return html`${hero}
 <p class="muted">What this site is not: there is no order entry, no brokerage, no custody of money or assets, no marketplace and no personal recommendation here.</p>
 ${raw(marketBriefSection(d.marketBrief) || marketBriefTeaser(d.marketBriefPending))}
-${raw(pickBlock({
+<div data-ov-fold-root="/">${raw(pickBlock({
         key: 'data',
         label: 'The market, by kind',
         head: 'The market, by kind',
         panes: homePanes(d, urls, known),
-    }))}
+    }))}</div>
 <div class="tr-sec"><details class="tr-fold"><summary>What is here<span>companies, numbers, briefs, filings, alerts</span></summary>${raw(showcase.features({
         items: [
             { icon: 'ov:search', title: 'Find a company', text: 'By ticker, SEC CIK or company name. One match takes you straight there; several are listed, never guessed between.', href: '/instruments' },

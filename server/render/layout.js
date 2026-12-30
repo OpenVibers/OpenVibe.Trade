@@ -26,6 +26,14 @@ const DISCLAIMER = 'Information only — not investment advice; no trading here.
 const SITE_SUMMARY = 'Insider trades, Congress stock trades, gold, silver and crypto prices, and SEC filings with the key numbers in them for about 8,000 US-listed companies — every figure with its period and source, plus AI briefs that cite their sources. Information only — not investment advice; no trading here.';
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 
+// The home draws its market sections when the reader comes near them (openvibe-shared ov-fold-first.js, docs/fold.md;
+// the blocks are in render/home.js). 12-29, openvibe.trade at 390 px with the processor 4x slower: those 11 sections,
+// a screen and more below the hero, cost 227 of the 594 ms the page blocked in its first 8 s. The line is in every
+// page's head, so Boost still swaps between the home and the rest (it swaps only pages with the same scripts); a page
+// with no block ends the fold at once. A swap brings a fresh <main> the fold does not watch: it opens all of it.
+const FOLD_HEAD = `<script src="${require('openvibe-shared/serve').url('ov-fold-first.js')}"></script>
+<script>document.addEventListener('ov:boost:load',function(){if(window.OVFold)OVFold.openAll()});</script>`;
+
 const hashes = new Map();
 function assetVersion(rel) {
     if (hashes.has(rel)) return hashes.get(rel);
@@ -105,7 +113,7 @@ function renderPage(o) {
         canonical: o.canonical,
         // The head names the page's own Markdown twin (openvibe-shared/agent-layer).
         // The rules that show the picked pane of a pick block are written for the page, because there is one per pane.
-        head: [o.head, agentHeadTags(o), ...(o.inlineStyles || []).map((css) => `<style>${css}</style>`), signedIn ? '' : `<script src="${asset('js/passkey-signin.js')}" defer></script>`].filter(Boolean).join('\n'),
+        head: [o.head, FOLD_HEAD, agentHeadTags(o), ...(o.inlineStyles || []).map((css) => `<style>${css}</style>`), signedIn ? '' : `<script src="${asset('js/passkey-signin.js')}" defer></script>`].filter(Boolean).join('\n'),
         decision: o.decision,
         type: o.type || 'website',
         image: o.image,
