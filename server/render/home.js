@@ -96,6 +96,29 @@ function reportCards(list, urls) {
 </li>`)}</ul>`;
 }
 
+/** Newest filings on the home, by company and UTC day. Keep raw filing rows inside their disclosure. */
+function filingGroups(rows, limit = 8) {
+    const stamp = r => Date.parse(r.document.published_at ?? r.document.first_seen_at ?? r.document.retrieved_at ?? '');
+    const sorted = [...rows].sort((a,b) => (stamp(b) || 0) - (stamp(a) || 0) || String(b.document.id).localeCompare(String(a.document.id)));
+    const groups = new Map();
+    for (const r of sorted) {
+        const time = stamp(r), company = r.instrument.id ?? r.instrument.symbol;
+        const day = Number.isFinite(time) ? new Date(time).toISOString().slice(0,10) : null;
+        // Missing identity/time must never merge unrelated records.
+        const key = company && day ? JSON.stringify([company, day]) : Symbol();
+        if (!groups.has(key)) groups.set(key, { rows: [], newest: r.document.published_at ?? r.document.first_seen_at ?? r.document.retrieved_at });
+        groups.get(key).rows.push(r);
+    }
+    return [...groups.values()].slice(0, limit);
+}
+function homeFilingLine(g, urls) {
+    if (g.rows.length === 1) return filingLine(g.rows[0], urls);
+    const forms = new Map();
+    for (const r of g.rows) { const f = r.document.form_type || 'Document'; forms.set(f, (forms.get(f) || 0) + 1); }
+    const first = g.rows[0];
+    return html`<li class="filing-group"><details><summary><strong>${first.instrument.symbol}</strong> ${first.instrument.name || ''} <span class="filing-forms">${[...forms].map(([f,n]) => html`<span class="badge">${f} × ${n}</span>`)} </span><span class="muted">newest ${when(g.newest)}</span></summary><ul class="docs filing-members">${g.rows.map(r=>filingLine(r,urls))}</ul></details></li>`;
+}
+
 /** This week's filings by form: chips with the plain name, the code and the count, each to /filings?form=. */
 function formChips(counts) {
     if (!counts.length) return '';
@@ -134,14 +157,14 @@ function homePanes(d, urls, known = null) {
     return [
         { id: 'selling', label: 'Selling now', html: section({ id: 'selling', title: 'Insiders selling the most', lede: 'Chief executives, directors and big owners, by what they sold on the market in the last 30 days, from their SEC filings.', more: { href: '/people', label: 'People' }, body: (v.sellers && v.sellers.length) ? html`${moverList(v.sellers)}${v.buyers && v.buyers.length ? html`<h3>Buying with their own money</h3>${moverList(v.buyers)}` : ''}` : '' }) },
         { id: 'signals', label: 'Signals', html: section({ id: 'signals', title: 'Sell-off signals', lede: 'A big sale, most of a stake sold, several insiders selling one company, a buy with their own money.', more: { href: '/signals', label: 'Every signal' }, body: (v.signals && v.signals.length) ? html`<ul class="pp-signals">${v.signals.map((x) => html`<li><time datetime="${x.on}">${x.on}</time> <span>${people.signalWords(x, known)}</span></li>`)}</ul>` : '' }) },
-        { id: 'congress', label: 'Congress', html: section({ id: 'congress', title: 'What Congress is trading', lede: 'Members of the House, senators and the trades they report under the STOCK Act, the newest reported first; each amount is a range.', more: { href: '/congress', label: 'Congress' }, body: (v.congress && v.congress.length) ? html`<ol class="pp-movers">${v.congress.map((t) => html`<li><a href="/congress/${Number(t.member.id)}-${t.member.slug}">${t.member.name}</a> ${t.symbol ? (hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : html`<span>${t.symbol}</span>`) : html`<span>${t.asset}</span>`} <strong>${t.kind_label.toLowerCase()}</strong> <small>${require('./congress').range(t.amount_low, t.amount_high)} · traded ${t.traded_on}, reported ${t.filed}</small></li>`)}</ol>` : '' }) },
+        { id: 'congress', label: 'Congress', html: section({ id: 'congress', title: 'What Congress is trading', lede: 'Members of the House, senators and the trades they report under the STOCK Act, the newest reported first; each amount is a range.', more: { href: '/congress', label: 'Congress' }, body: (v.congress && v.congress.length) ? html`<ol class="pp-movers">${v.congress.map((t) => html`<li><a href="/congress/${Number(t.member.id)}-${t.member.slug}">${t.member.name}</a> ${t.symbol ? (hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : html`<span>${t.symbol}</span>`) : html`<span>${t.asset}</span>`} <strong>${t.kind_label.toLowerCase()}</strong> <small>${require('./congress').range(t.amount_low, t.amount_high)} · ${require('./congress').tradeDateWithSource(t, 'traded ')}, reported ${t.filed}</small></li>`)}</ol>` : '' }) },
         { id: 'prices', label: 'Crypto and gold', html: section({ id: 'prices', title: 'Crypto, gold and silver', lede: html`Priced every few minutes. ${require('./markets').creditLine('coingecko')}.`, more: { href: '/markets', label: 'Markets' }, body: (v.crypto && v.crypto.length) || (v.metals && v.metals.length) ? html`${quoteRows([...(v.metals || []), ...(v.crypto || []).slice(0, 6)])}` : '' }) },
         { id: 'games', label: 'Game economies', html: section({ id: 'games', title: 'Game economies', lede: 'The most traded items inside games that publish their markets, in each game\'s own coin.', more: { href: '/games', label: 'Game economies' }, note: `${require('openvibe-sdk/data-rights').credit('hypixel').text}.`, body: (v.osrs && v.osrs.length) || (v.hypixel && v.hypixel.length) ? html`<div class="pp-grid"><div><h3>RuneScape Grand Exchange</h3>${gameRows(v.osrs, 'gp')}</div><div><h3>Hypixel SkyBlock bazaar</h3>${gameRows(v.hypixel, 'coins')}</div></div>` : '' }) },
         { id: 'briefs', label: 'AI briefs', html: section({ id: 'briefs', title: 'Latest AI briefs', lede: 'Short summaries of a company\'s latest numbers and filings, each point linked to the figure it rests on.', body: briefCards(d.briefs, urls), note: 'Written by OpenVibe.AI from SEC filings and the numbers in them, not reviewed by a person. Informational only; not investment advice.' }) },
         { id: 'rates', label: 'Euro rates', html: section({ id: 'rates', title: 'Euro reference rates', lede: 'What one euro was worth in each currency on the latest rate date, as each source stated it. A change compares the two newest rates of the same source.', body: ratesTable(d.rates, urls) }) },
         { id: 'reports', label: 'Reports', html: section({ id: 'reports', title: 'New annual and quarterly reports', lede: 'The latest 10-K and 10-Q filings, with the period figures read from them on each company\'s page.', more: { href: '/filings?form=10-Q', label: 'All quarterly reports' }, body: reportCards(d.reports, urls) }) },
         { id: 'forms', label: 'By form', html: section({ id: 'forms', title: 'Filed in the last 7 days', lede: 'Filings by form type, the most first.', more: { href: '/filings', label: 'Every filing' }, body: formChips(d.forms) }) },
-        { id: 'recent', label: 'Filings', html: section({ id: 'recent', title: 'Newest filings', lede: 'As they arrive from the SEC, each with when it was published and when it was retrieved.', more: { href: '/filings', label: 'More filings' }, body: d.recent.length ? html`<ul class="docs">${d.recent.map((r) => filingLine(r, urls))}</ul>` : '' }) },
+        { id: 'recent', label: 'Filings', html: section({ id: 'recent', title: 'Newest filings', lede: 'As they arrive from the SEC, grouped by company and UTC day. Open a group for each filing\'s publication and retrieval times.', more: { href: '/filings', label: 'More filings' }, body: d.recent.length ? html`<ul class="docs">${filingGroups(d.recent).map((g) => homeFilingLine(g, urls))}</ul>` : '' }) },
         { id: 'movers', label: 'Companies', html: section({ id: 'movers', title: 'Companies with something new', lede: 'The newest filing or figure first.', more: { href: '/instruments', label: `All ${count(s.instruments)} companies and currencies` }, body: d.movers.instruments.length ? instrumentsTable({ instruments: d.movers.instruments, latest: d.movers.latest, latestDocs: d.movers.latestDocs, urls }) : '' }) },
     ].filter((p) => p.html);
 }
@@ -242,4 +265,4 @@ ${raw(foldBlock({
 <p class="feeds">Feeds of recent documents: <a href="/feed.xml">RSS</a> · <a href="/atom.xml">Atom</a> · <a href="/feed.json">JSON Feed</a>. Source freshness: <a href="/sources">sources</a>.${d.sync && d.sync.last_ok_at ? html` Last synchronised with OpenVibe.Sources ${when(d.sync.last_ok_at)}.` : ''}</p>`;
 }
 
-module.exports = { homePage, homePanes, marketBriefPage, faqItems, faqJsonLd, change };
+module.exports = { homePage, homePanes, filingGroups, marketBriefPage, faqItems, faqJsonLd, change };

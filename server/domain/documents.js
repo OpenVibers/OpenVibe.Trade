@@ -48,6 +48,17 @@ function createDocuments({ store, ctx }) {
         countFor: db.prepare('SELECT COUNT(*) AS n FROM trade_source_documents WHERE instrument_id = ? AND removed_at IS NULL'),
         recent: db.prepare(`SELECT d.* FROM trade_source_documents d JOIN trade_instruments i ON i.id = d.instrument_id
                             WHERE d.removed_at IS NULL AND i.status = 'active' ORDER BY COALESCE(d.published_at, d.first_seen_at) DESC, d.id DESC LIMIT ?`),
+        // The home asks for eight groups, not eight individual rows. A group includes all of that
+        // company's filings on the chosen UTC day; /filings and the individual-document feeds keep their rows.
+        recentGroups: db.prepare(`WITH chosen AS (
+            SELECT d.instrument_id, floor(COALESCE(d.published_at,d.first_seen_at)::numeric / 86400000) AS day,
+                   max(COALESCE(d.published_at,d.first_seen_at)) AS newest, max(d.id) AS tie
+              FROM trade_source_documents d JOIN trade_instruments i ON i.id=d.instrument_id
+             WHERE d.removed_at IS NULL AND i.status='active' GROUP BY d.instrument_id, day
+             ORDER BY newest DESC,tie DESC LIMIT ?)
+            SELECT d.* FROM trade_source_documents d JOIN chosen c ON c.instrument_id=d.instrument_id
+               AND c.day=floor(COALESCE(d.published_at,d.first_seen_at)::numeric / 86400000)
+            WHERE d.removed_at IS NULL ORDER BY COALESCE(d.published_at,d.first_seen_at) DESC,d.id DESC`),
         // /filings and the front page: newest first, optionally of some form types; counts by form type since a time.
         recentOf: db.prepare(`SELECT d.* FROM trade_source_documents d JOIN trade_instruments i ON i.id = d.instrument_id
                               WHERE d.removed_at IS NULL AND i.status = 'active' AND (@forms::text[] IS NULL OR d.form_type = ANY(@forms::text[]))
@@ -120,6 +131,7 @@ function createDocuments({ store, ctx }) {
         forInstrument: async (instrument, { limit = 50, offset = 0 } = {}) => await q.forInstrument.all(instrument.id, limit, offset),
         count: async (instrument) => (await q.countFor.get(instrument.id)).n,
         recent: async (limit = 50) => await q.recent.all(limit),
+        recentGroups: async (limit = 8) => await q.recentGroups.all(limit),
         /** Newest documents of these form types (null: any), paginated. */
         recentOf: async (forms, { limit = 50, offset = 0 } = {}) => await q.recentOf.all({ forms: forms && forms.length ? forms : null, limit, offset }),
         countOf: async (forms) => Number((await q.countOf.get({ forms: forms && forms.length ? forms : null })).n),
