@@ -361,7 +361,7 @@ function createCongress({ store, house = null, senate = null, log = console, yea
     async function late({ days = 365, limit = 15 } = {}) {
         const today = dayOf(store.now());
         const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
-        const elapsed = `(CASE WHEN ${validSql('t.traded_on')} AND ${validSql('f.filed')} AND t.traded_on <= f.filed AND t.traded_on <= '${today}' THEN f.filed::date - t.traded_on::date END)`;
+        const elapsed = `(CASE WHEN ${validSql('t.traded_on')} AND ${validSql('f.filed')} AND t.traded_on <= f.filed THEN f.filed::date - t.traded_on::date END)`;
         const rows = await db.prepare(`SELECT m.id, m.name, m.slug, m.chamber, m.state_dst, count(*)::int AS trades,
                 count(*) FILTER (WHERE ${elapsed} > 45)::int AS late, max(${elapsed})::int AS worst
               FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id = t.doc_id JOIN trade_congress_members m ON m.id = t.member_id

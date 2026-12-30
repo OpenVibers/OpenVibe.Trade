@@ -28,6 +28,7 @@ const company = (t, known) => (t.symbol
     ? html`${hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : t.symbol} <small>${t.asset}</small>`
     : html`${t.asset}${t.asset_type_label ? html` <small>${t.asset_type_label}</small>` : ''}`);
 // A checked date stays as filed, and the warning is plain text (also present in Markdown).
+const noted = (t) => !!(t.trade_date_note || dateFields(t).trade_date_note);
 const tradeDateWords = (t, prefix = '') => {
     const note = t.trade_date_note || dateFields(t).trade_date_note;
     return note ? html`<span class="cg-date-note">${note}</span>` : html`${prefix}${t.traded_on || '–'}`;
@@ -92,7 +93,7 @@ ${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Repo
 /** A company page's section: members of Congress who reported trading it. */
 function companySection(trades) {
     if (!trades || !trades.length) return '';
-    return html`<section aria-labelledby="cg-co"><h2 id="cg-co">Congress trades in it</h2><ul class="pp-people">${trades.slice(0, 12).map((t) => html`<li><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)} · ${t.kind_label.toLowerCase()} ${range(t.amount_low, t.amount_high)} · ${tradeDateWithSource(t, 'traded ')}${t.owner ? ` (${t.owner_label.toLowerCase()})` : ''}</small></li>`)}</ul>
+    return html`<section aria-labelledby="cg-co"><h2 id="cg-co">Congress trades in it</h2><ul class="pp-people">${trades.slice(0, 12).map((t) => html`<li><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)} · ${t.kind_label.toLowerCase()} ${range(t.amount_low, t.amount_high)} ${noted(t) ? '· ' : 'on '}${tradeDateWithSource(t)}${t.owner ? ` (${t.owner_label.toLowerCase()})` : ''}</small></li>`)}</ul>
 <p class="muted">${DISCLAIMER} <a href="/congress">Every Congress trade</a></p></section>`;
 }
 

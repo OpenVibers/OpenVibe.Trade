@@ -8,8 +8,11 @@ assert.equal(row('2028-02-23', '2026-12-22').trade_date_status, 'after_report');
 assert.equal(row('2028-02-23', '2026-12-22').trade_date_order, '2026-12-22');
 assert.equal(row('2028-02-23', '2026-12-22').days_to_file, null);
 assert.match(row('2028-02-23', '2026-12-22').trade_date_note, /2028-02-23, after the report/);
-assert.equal(row('2026-12-30', '2026-12-30').trade_date_status, 'future');
+// No later than its report: not in the future, whatever this machine's clock says. Without a report day the clock is asked.
+assert.equal(row('2026-12-30', '2026-12-30').trade_date_status, null);
 assert.equal(row('2026-12-30', '2026-12-30').trade_date_order, '2026-12-30');
+assert.equal(row('2026-12-30', null).trade_date_status, 'future');
+assert.equal(row('2026-12-30', null).trade_date_order, null);
 assert.equal(row('2026-12-29', '2026-12-29').trade_date_status, null);
 assert.equal(row('2026-12-01', '2026-12-22').days_to_file, 21);
 assert.equal(row('2024-02-29', '2024-03-01').days_to_file, 1);

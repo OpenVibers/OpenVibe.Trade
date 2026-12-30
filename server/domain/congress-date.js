@@ -8,7 +8,9 @@ function validDay(value) {
 }
 function dateFields({ traded_on: trade, filed }, today = dayOf()) {
     const valid = validDay(trade), reported = validDay(filed);
-    const status = !trade ? null : !valid ? 'invalid' : reported && trade > filed ? 'after_report' : trade > today ? 'future' : null;
+    const status = !trade ? null : !valid ? 'invalid' : reported && trade > filed ? 'after_report'
+        // A trade no later than its report is not in the future, whatever this machine's clock says: only a row without a report day asks it.
+        : !reported && trade > today ? 'future' : null;
     const reason = { invalid: 'not a calendar date', after_report: 'after the report', future: 'in the future' }[status];
     return {
         trade_date_status: status,
@@ -24,12 +26,13 @@ function validSql(col) {
 }
 function orderSql(today) {
     if (!validDay(today)) throw new Error('Invalid calendar day');
-    return `(CASE WHEN t.traded_on IS NULL OR t.traded_on = '' THEN NULL WHEN NOT ${validSql('t.traded_on')} OR (${validSql('f.filed')} AND t.traded_on > f.filed) OR t.traded_on > '${today}' THEN f.filed ELSE t.traded_on END)`;
+    return `(CASE WHEN t.traded_on IS NULL OR t.traded_on = '' THEN NULL WHEN NOT ${validSql('t.traded_on')} OR (${validSql('f.filed')} AND t.traded_on > f.filed) OR (NOT ${validSql('f.filed')} AND t.traded_on > '${today}') THEN f.filed ELSE t.traded_on END)`;
 }
 /** Read-time annotation of an already-public historical change; other change kinds are unchanged. */
 function annotateCongressChange(out, date, today) {
     if (out.kind !== 'congress' || !date) return out;
     const fields = dateFields(date, today);
+    if (!fields.trade_date_status) return out;   // an ordinary trade's row is what it always was
     return { ...out, traded_on: date.traded_on, filed: date.filed, ...fields,
         ...(fields.trade_date_note ? { title: `${out.title || 'Congress trade'} — ${fields.trade_date_note}` } : {}) };
 }

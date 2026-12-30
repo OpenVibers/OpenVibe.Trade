@@ -10,7 +10,7 @@ const urls=createUrls({baseUrl:'https://fixture.invalid'});
 const F=(id,symbol,date,form='4')=>({instrument:{id:symbol,symbol,name:`Company ${symbol}`},document:{id,form_type:form,title:`Dummy filing ${id}`,published_at:date,retrieved_at:date,first_seen_at:date}});
 const recent=[F('a','AA','2026-12-28T12:10:00Z'),F('b','BB','2026-12-28T12:09:00Z'),F('c','AA','2026-12-28T12:08:00Z','4/A'),F('d','AA','2026-12-28T12:07:00Z')];
 const mk=(traded_on,filed,id)=>{const t={member:{id,slug:'dummy',name:`Dummy Person ${id}`},owner_label:'Self',kind:'S',kind_label:'Sale',asset:'Example',symbol:'AA',traded_on,filed,report_url:`https://fixture.invalid/report-${id}`};return {...t,...dateFields(t,'2026-12-29')};};
-const trades=[mk('2028-02-23','2026-12-22',1),mk('2026-12-30','2026-12-30',2),mk('2026-12-01','2026-12-22',3)];
+const trades=[mk('2028-02-23','2026-12-22',1),mk('2026-12-30',null,2),mk('2026-12-01','2026-12-22',3)];
 const data={stats:{instruments:0},v2:{congress:trades},briefs:[],rates:[],reports:[],forms:[],recent,movers:{instruments:[],latest:new Map(),latestDocs:new Map()},faq:home.faqItems()};
 const body=String(home.homePage(data,urls));
 assert.match(body,/trade date filed as 2028-02-23, after the report/);assert.match(body,/trade date filed as 2026-12-30, in the future/);assert.match(body,/traded 2026-12-01/);
