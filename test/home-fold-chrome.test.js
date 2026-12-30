@@ -42,7 +42,7 @@ const data = {
     rates: [],
     reports: SYMBOLS.map((s, i) => ({ instrument: { symbol: s, name: `Company ${s}` }, document: { id: `doc_r${i}`, form_type: i % 2 ? '10-K' : '10-Q', published_at: at(i) } })),
     forms: ['8-K', '4', '10-Q', '10-K', 'S-1', '13F-HR', 'SC 13G', '6-K'].map((f, i) => ({ form_type: f, count: 80 - i * 9 })),
-    recent: SYMBOLS.map((s, i) => ({ instrument: { symbol: s }, document: { id: `doc_${i}`, form_type: '8-K', title: `Company ${s} current report`, published_at: at(i), retrieved_at: at(i) } })),
+    recent: SYMBOLS.map((s, i) => ({ instrument: { symbol: s, name: `Company ${s}` }, document: { id: `doc_${i}`, form_type: '8-K', title: `Company ${s} current report`, published_at: at(i), retrieved_at: at(i) } })),
     movers: { instruments: [], latest: new Map(), latestDocs: new Map() }, sync: null, faq: home.faqItems(),
 };
 const config = { baseUrl: 'http://127.0.0.1' };
@@ -84,7 +84,7 @@ const frames = (n) => `new Promise((r) => { let i = 0; const f = () => (++i >= $
     for (const name of BLOCKS) assert.equal((html.match(new RegExp(`<section class="tr-sec" data-ov-fold="${name}"`, 'g')) || []).length, 1, `${name} is a block once`);
     const hero = html.slice(html.indexOf('<section class="sc-hero'), html.indexOf('data-ov-fold-root'));
     assert.ok(hero.includes('id="find"') && !/data-ov-fold=/.test(hero), 'nothing in the hero is folded');
-    for (const words of ['Insiders selling the most', 'Person Number 5', 'Sell-off signals', 'Member 5', 'Coin DOGE', 'Thing 5', 'Latest AI briefs', 'doc_r7', 'Newest filings', 'Company JPM current report'])
+    for (const words of ['Insiders selling the most', 'Person Number 5', 'Sell-off signals', 'Member 5', 'Coin DOGE', 'Thing 5', 'Latest AI briefs', 'doc_r7', 'Newest filings', 'class="filing-row"'])
         assert.ok(html.includes(words), `"${words}" is in the HTML`);
     // Every other page has the same scripts (Boost swaps only between those) and no block: it folds nothing.
     const other = pageOf('/markets', '<h1>Markets</h1><section class="tr-sec"><p>x</p></section>');
