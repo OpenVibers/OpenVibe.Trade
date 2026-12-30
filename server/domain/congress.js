@@ -15,6 +15,7 @@
 const { ymd } = require('../clients/house');
 const { textOf } = require('../clients/senate');
 const { versionJoin, restored } = require('../http/as-of');
+const { dayOf, dateFields, orderSql, validSql } = require('./congress-date');
 
 const iso = (ms) => (ms == null ? null : new Date(Number(ms)).toISOString().replace(/\.\d{3}Z$/, 'Z'));
 
@@ -285,11 +286,11 @@ function createCongress({ store, house = null, senate = null, log = console, yea
 
     // ── Reads ──
     const memberOf = (x) => ({ id: Number(x.member_id || x.id), name: x.name, slug: x.slug, chamber: x.chamber, state_dst: x.state_dst });
-    const tradeOf = (x) => ({
+    const tradeOf = (x, today = dayOf(store.now())) => ({
         member: memberOf(x), owner: x.held_by, owner_label: OWNERS[x.held_by] || x.held_by, asset: x.asset, symbol: x.symbol || null, asset_type: x.asset_type || null,
         asset_type_label: ASSET_TYPES[x.asset_type] || x.asset_type || null, kind: x.kind, kind_label: KINDS[x.kind] || x.kind, traded_on: x.traded_on, notified_on: x.notified_on,
         filed: x.filed, amount_low: x.amount_low == null ? null : Number(x.amount_low), amount_high: x.amount_high == null ? null : Number(x.amount_high), amount_text: x.amount_text,
-        days_to_file: x.traded_on && x.filed ? Math.round((Date.parse(x.filed) - Date.parse(x.traded_on)) / 86_400_000) : null, report_url: x.url,
+        ...dateFields(x, today), report_url: x.url,
     });
     const SELECT = `SELECT t.*, f.filed, f.url, m.name, m.slug, m.chamber, m.state_dst FROM trade_congress_trades t
         JOIN trade_congress_filings f ON f.doc_id = t.doc_id JOIN trade_congress_members m ON m.id = t.member_id`;
@@ -297,12 +298,13 @@ function createCongress({ store, house = null, senate = null, log = console, yea
     const sideWhere = (side, where) => { if (side === 'P') where.push(`t.kind = 'P'`); else if (side === 'S') where.push(`t.kind IN ('S', 'SP')`); };
 
     // The order of each sort, every key of it: the first two dates, then the report and its row, so a row has one place.
-    const ORDER = { traded: ['t.traded_on', 'f.filed'], filed: ['f.filed', 't.traded_on'] };
     // asOf ({ at, kept }, http/as-of.js): only the trades of reports read by then, each as it read then. A trade is
     // written once and never rewritten so far, so nothing before the kept versions can have changed.
     async function select({ limit, offset = 0, side = '', symbol = '', member = null, sort = 'traded', chamber = '', before = null, after = null, asOf = null } = {}) {
-        const [k1, k2] = ORDER[sort] || ORDER.traded;
-        const where = ['t.traded_on IS NOT NULL'];
+        const today = dayOf(asOf ? asOf.at : store.now());
+        const effective = orderSql(today);
+        const [k1, k2] = sort === 'filed' ? ['f.filed', effective] : [effective, 'f.filed'];
+        const where = ["t.traded_on IS NOT NULL AND t.traded_on <> ''"];
         const args = [];
         if (asOf) { where.push(`f.status = 'read' AND f.read_at <= ?`); args.push(asOf.at); }
         sideWhere(side, where);
@@ -311,7 +313,9 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         if (member) { where.push('t.member_id = ?'); args.push(Number(member)); }
         if (before) { where.push(`${k1} < ?`); args.push(before); }
         if (after) {   // the rows after the cursor's row, in this order
-            const [a1, a2] = sort === 'filed' ? [after.filed, after.traded_on] : [after.traded_on, after.filed];
+            const ordered = dateFields(after, today).trade_date_order;
+            // If the report date itself is malformed, preserve its existing filed key without guessing a day.
+            const [a1, a2] = sort === 'filed' ? [after.filed, ordered || after.filed] : [ordered || after.filed, after.filed];
             where.push(`(${k1} < ? OR (${k1} = ? AND (${k2} < ? OR (${k2} = ? AND (t.doc_id < ? OR (t.doc_id = ? AND t.row_no > ?))))))`);
             args.push(a1, a1, a2, a2, after.doc_id, after.doc_id, after.row_no);
         }
@@ -323,7 +327,7 @@ function createCongress({ store, house = null, senate = null, log = console, yea
     const clamp = (limit) => Math.min(Math.max(Number(limit) || 50, 1), 200);
 
     async function recent({ limit = 50, ...rest } = {}) {
-        return (await select({ ...rest, limit: clamp(limit) })).map(tradeOf);
+        return (await select({ ...rest, limit: clamp(limit) })).map(x => tradeOf(x));
     }
 
     /** A page of trades and `next`, the cursor for the page after it (null at the end); `cursor` is one readCursor() took back. */
@@ -333,19 +337,20 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         const rows = await select({ ...rest, sort, after: cursor, limit: n + 1 });
         const kept = rows.slice(0, n);
         const last = kept[kept.length - 1];
-        const view = (x) => (x.as_of ? { ...tradeOf(restored(x)), first_seen_at: iso(x.read_at), changed_since: false } : tradeOf(x));
+        const view = (x) => (x.as_of ? { ...tradeOf(restored(x), dayOf(rest.asOf.at)), first_seen_at: iso(x.read_at), changed_since: false } : tradeOf(x));
         return { data: kept.map(view), next: rows.length > n ? cursorOf(sort, last) : null };
     }
 
     /** The members who traded the most in the last `days`, by count, with their purchases and sales. */
     async function members({ days = 90, limit = 50, chamber = '' } = {}) {
+        const today = dayOf(store.now());
         const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
         const only = CHAMBERS.has(chamber) ? chamber : null;
         const rows = await db.prepare(`SELECT m.id, m.name, m.slug, m.chamber, m.state_dst, count(*)::int AS trades,
                 count(*) FILTER (WHERE t.kind = 'P')::int AS purchases, count(*) FILTER (WHERE t.kind IN ('S', 'SP'))::int AS sales,
-                sum(t.amount_low)::bigint AS low, sum(COALESCE(t.amount_high, t.amount_low))::bigint AS high, max(t.traded_on) AS last
-              FROM trade_congress_trades t JOIN trade_congress_members m ON m.id = t.member_id
-             WHERE t.traded_on >= ? AND (?::text IS NULL OR m.chamber = ?) GROUP BY m.id ORDER BY trades DESC, last DESC LIMIT ?`).all(since, only, only, Math.min(Math.max(Number(limit) || 50, 1), 200));
+                sum(t.amount_low)::bigint AS low, sum(COALESCE(t.amount_high, t.amount_low))::bigint AS high, max(${orderSql(today)}) AS last
+              FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id=t.doc_id JOIN trade_congress_members m ON m.id = t.member_id
+             WHERE ${orderSql(today)} >= ? AND (?::text IS NULL OR m.chamber = ?) GROUP BY m.id ORDER BY trades DESC, last DESC LIMIT ?`).all(since, only, only, Math.min(Math.max(Number(limit) || 50, 1), 200));
         return rows.map((x) => ({ member: memberOf(x), trades: x.trades, purchases: x.purchases, sales: x.sales, amount_low: Number(x.low || 0), amount_high: Number(x.high || 0), last: x.last }));
     }
 
@@ -354,22 +359,25 @@ function createCongress({ store, house = null, senate = null, log = console, yea
      * limit), among the trades made in the last `days`; with the latest a trade came and their trades in all.
      */
     async function late({ days = 365, limit = 15 } = {}) {
+        const today = dayOf(store.now());
         const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
+        const elapsed = `(CASE WHEN ${validSql('t.traded_on')} AND ${validSql('f.filed')} AND t.traded_on <= f.filed AND t.traded_on <= '${today}' THEN f.filed::date - t.traded_on::date END)`;
         const rows = await db.prepare(`SELECT m.id, m.name, m.slug, m.chamber, m.state_dst, count(*)::int AS trades,
-                count(*) FILTER (WHERE f.filed::date - t.traded_on::date > 45)::int AS late, max(f.filed::date - t.traded_on::date)::int AS worst
+                count(*) FILTER (WHERE ${elapsed} > 45)::int AS late, max(${elapsed})::int AS worst
               FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id = t.doc_id JOIN trade_congress_members m ON m.id = t.member_id
-             WHERE t.traded_on IS NOT NULL AND t.traded_on >= ? AND t.traded_on ~ '^\\d{4}-\\d{2}-\\d{2}$'
-             GROUP BY m.id HAVING count(*) FILTER (WHERE f.filed::date - t.traded_on::date > 45) > 0
+             WHERE t.traded_on IS NOT NULL AND t.traded_on >= ? AND ${elapsed} IS NOT NULL
+             GROUP BY m.id HAVING count(*) FILTER (WHERE ${elapsed} > 45) > 0
              ORDER BY late DESC, worst DESC, m.name LIMIT ?`).all(since, Math.min(Math.max(Number(limit) || 15, 1), 100));
         return rows.map((x) => ({ member: memberOf({ ...x, member_id: x.id }), late: x.late, trades: x.trades, worst_days: x.worst }));
     }
 
     /** The companies Congress traded the most in the last `days`. */
     async function popular({ days = 30, limit = 20 } = {}) {
+        const today = dayOf(store.now());
         const since = new Date(store.now() - days * 86_400_000).toISOString().slice(0, 10);
         const rows = await db.prepare(`SELECT t.symbol, max(t.asset) AS asset, count(*)::int AS trades, count(DISTINCT t.member_id)::int AS members,
                 count(*) FILTER (WHERE t.kind = 'P')::int AS purchases, count(*) FILTER (WHERE t.kind IN ('S', 'SP'))::int AS sales
-              FROM trade_congress_trades t WHERE t.symbol IS NOT NULL AND t.traded_on >= ? GROUP BY t.symbol ORDER BY members DESC, trades DESC, t.symbol LIMIT ?`).all(since, limit);
+              FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id=t.doc_id WHERE t.symbol IS NOT NULL AND ${orderSql(today)} >= ? GROUP BY t.symbol ORDER BY members DESC, trades DESC, t.symbol LIMIT ?`).all(since, limit);
         return rows;
     }
 
@@ -382,8 +390,8 @@ function createCongress({ store, house = null, senate = null, log = console, yea
         const byTicker = await db.prepare(`SELECT t.symbol, max(t.asset) AS asset, count(*)::int AS trades, count(*) FILTER (WHERE t.kind = 'P')::int AS purchases,
                 count(*) FILTER (WHERE t.kind IN ('S', 'SP'))::int AS sales, sum(t.amount_low) FILTER (WHERE t.kind = 'P')::bigint AS in_low,
                 sum(COALESCE(t.amount_high, t.amount_low)) FILTER (WHERE t.kind = 'P')::bigint AS in_high, sum(t.amount_low) FILTER (WHERE t.kind IN ('S', 'SP'))::bigint AS out_low,
-                sum(COALESCE(t.amount_high, t.amount_low)) FILTER (WHERE t.kind IN ('S', 'SP'))::bigint AS out_high, max(t.traded_on) AS last
-              FROM trade_congress_trades t WHERE t.member_id = ? AND t.symbol IS NOT NULL GROUP BY t.symbol ORDER BY trades DESC, last DESC LIMIT 100`).all(id);
+                sum(COALESCE(t.amount_high, t.amount_low)) FILTER (WHERE t.kind IN ('S', 'SP'))::bigint AS out_high, max(${orderSql(dayOf(store.now()))}) AS last
+              FROM trade_congress_trades t JOIN trade_congress_filings f ON f.doc_id=t.doc_id WHERE t.member_id = ? AND t.symbol IS NOT NULL GROUP BY t.symbol ORDER BY trades DESC, last DESC LIMIT 100`).all(id);
         const filings = await db.prepare(`SELECT doc_id, filed, url, status, row_count FROM trade_congress_filings WHERE member_id = ? ORDER BY filed DESC LIMIT 100`).all(id);
         const n = (v) => (v == null ? 0 : Number(v));
         return {
