@@ -17,6 +17,7 @@ const { define } = require('./routes');
 const { explain } = require('./empty-reason');
 const views = require('../render/markets');
 const people = require('../render/people');
+const { FEEDS, trail } = require('../render/page-meta');
 
 const KINDS = ['crypto', 'commodity', 'equity', 'fund', 'index', 'currency'];
 
@@ -28,9 +29,11 @@ function createMarketsPages(ctx) {
         const [crypto, metals, movers, stats, equities, stocks] = await Promise.all([markets.list({ kind: 'crypto', limit: 100 }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats(),
             markets.list({ kind: 'equity', limit: 10 }), ctx.stocks ? ctx.stocks.stats() : null]);
         res.set('Cache-Control', 'public, max-age=60');
+        const decision = listing('/markets');
         common.page(req, res, {
-            title: equities.length ? 'Markets: stocks, crypto, gold, silver' : 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision: listing('/markets'),
+            title: equities.length ? 'Markets: stocks, crypto, gold, silver' : 'Markets: crypto, gold, silver', canonical: urls.abs('/markets'), decision,
             description: 'Stocks, crypto by market cap, gold and silver, each with its source, and the insiders selling the most.',
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Markets' }], urls.abs, urls.abs('/markets'))].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.marketsPage({ crypto, metals, movers, stats, equities, stocks }),
         });
     });
@@ -38,18 +41,22 @@ function createMarketsPages(ctx) {
         const [list, gainers, losers, stocks] = await Promise.all([markets.list({ kind: 'equity', limit: 100 }), markets.list({ kind: 'equity', sort: 'gainers', limit: 15 }),
             markets.list({ kind: 'equity', sort: 'losers', limit: 15 }), ctx.stocks ? ctx.stocks.stats() : null]);
         res.set('Cache-Control', 'public, max-age=300');
+        const decision = listing('/stocks');
         common.page(req, res, {
-            title: 'Stocks: the most traded, up and down the most', canonical: urls.abs('/stocks'), decision: listing('/stocks'),
+            title: 'Stocks: the most traded, up and down the most', canonical: urls.abs('/stocks'), decision,
             description: 'US stocks today: the most traded, and the biggest gainers and losers.',
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Markets', url: '/markets' }, { name: 'Stocks' }], urls.abs, urls.abs('/stocks'))].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.stocksPage({ list, gainers, losers, stocks }),
         });
     });
     define(router, 'get', '/crypto', 'showCrypto', async (req, res) => {
         const list = await markets.list({ kind: 'crypto', limit: 250 });
         res.set('Cache-Control', 'public, max-age=60');
+        const decision = listing('/crypto');
         common.page(req, res, {
-            title: 'Crypto by market cap', canonical: urls.abs('/crypto'), decision: listing('/crypto'),
+            title: 'Crypto by market cap', canonical: urls.abs('/crypto'), decision,
             description: 'The largest crypto coins by market cap: price, 24-hour and 7-day change, market cap and volume, every few minutes.',
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Markets', url: '/markets' }, { name: 'Crypto' }], urls.abs, urls.abs('/crypto'))].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.cryptoPage({ list }),
         });
     });

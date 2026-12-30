@@ -90,7 +90,7 @@ const quiet = { log() {}, warn() {}, error() {} };
     await check('the pages and the API: Congress, a member, a company\'s Congress trades', async () => {
         const page = await t.get('/congress');
         assert.strictEqual(page.status, 200);
-        assert.match(page.text, /<strong>18<\/strong> <span>trades by 2 members, from 2 reports; the newest filed 2026-12-09\.<\/span>/);
+        assert.match(page.text, /<strong>18<\/strong> <span>trades by 2 members, from 2 reports; the newest filed <time datetime="2026-12-09">2026-12-09<\/time>\.<\/span>/);
         assert.match(page.text, /<h2 id="cg-pop">Most traded in the last 30 days<\/h2>/);
         assert.match(page.text, /Harriet Hageman<\/a> <small>WY, at large · 10 trades: 3 purchases, 7 sales/);
         assert.match(page.text, /<td class="num" data-label="Amount">over \$1.00M<\/td>/);
@@ -113,7 +113,7 @@ const quiet = { log() {}, warn() {}, error() {} };
         assert.strictEqual((await t.get('/congress/999999-nobody')).status, 404);
         const pep = await t.get('/i/PEP');
         assert.match(pep.text, /<h2 id="cg-co">Congress trades in it<\/h2>/);
-        assert.match(pep.text, /Harriet Hageman<\/a> <small>WY, at large · purchase \$15k–\$50k on 2026-11-09 \(spouse\)/);
+        assert.match(pep.text, /Harriet Hageman<\/a> <small>WY, at large · purchase \$15k–\$50k on <time datetime="2026-11-09">2026-11-09<\/time> \(spouse\)/);
         assert.strictEqual((await t.get('/api/v1/congress/trades?symbol=PEP')).json().data.length, 2);
         assert.strictEqual((await t.get(`/api/v1/congress/trades?member=${hageman.id}&side=P`)).json().data.length, 3);
         assert.strictEqual((await t.get('/api/v1/congress/members')).json().data[0].member.name, 'Harriet Hageman');

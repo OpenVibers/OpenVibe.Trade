@@ -6,6 +6,7 @@
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { usd } = require('./people');
 const { hasPage } = require('./tickers');
+const { day, withDate } = require('./dates');
 
 const fundHref = (f) => `/f/${Number(f.cik)}-${f.slug}`;
 const pct = (v) => `${(Number(v) * 100).toFixed(Number(v) >= 0.1 ? 1 : 2)}%`;
@@ -22,7 +23,7 @@ function fundsPage({ list }) {
 <h1>What the famous funds own</h1>
 <p class="lede">The portfolios of well-known investors and funds, from their quarterly SEC filings: what they hold and what they bought and sold since the quarter before. ${DISCLAIMER}</p>
 ${list.length ? html`<ul class="fd-list">${list.map((f) => html`<li><a href="${fundHref(f)}"><strong>${f.label}</strong></a> <span class="muted">${f.manager}</span>
-<span class="fd-v">${f.value_usd != null ? usd(f.value_usd) : 'not read yet'}</span>${f.period ? html` <small>${f.positions} holdings · quarter to ${f.period}</small>` : ''}
+<span class="fd-v">${f.value_usd != null ? usd(f.value_usd) : 'not read yet'}</span>${f.period ? html` <small>${f.positions} holdings · quarter to ${withDate(f.period)}</small>` : ''}
 ${f.top.length ? html`<small class="fd-top">${raw(f.top.map((t) => html`${t.ticker || t.name}`.toString()).join(' · '))}</small>` : ''}</li>`)}</ul>` : html`<p class="empty">No reports read yet.</p>`}
 <p>As JSON: <a href="/api/v1/funds">/api/v1/funds</a></p>`;
 }
@@ -32,8 +33,8 @@ function fundPage({ f, known = null }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Funds', url: '/funds' }, { name: f.label }]))}
 <h1>${f.label}</h1>
 <p class="lede">${f.manager ? `${f.manager}. ` : ''}${DISCLAIMER}</p>
-${rep ? html`<p class="pp-total"><strong>${usd(rep.value_usd)}</strong> <span>in ${rep.positions} holdings at the end of the quarter to ${rep.period}${f.previous ? `, from ${usd(f.previous.value_usd)} the quarter before` : ''}</span></p>
-<p class="muted">Filed ${rep.filed} · <a href="${rep.sec_url}" rel="noopener nofollow">the filing on SEC EDGAR</a> · SEC CIK ${f.cik}</p>
+${rep ? html`<p class="pp-total"><strong>${usd(rep.value_usd)}</strong> <span>in ${rep.positions} holdings at the end of the quarter to ${withDate(rep.period)}${f.previous ? `, from ${usd(f.previous.value_usd)} the quarter before` : ''}</span></p>
+<p class="muted">Filed ${day(rep.filed)} · <a href="${rep.sec_url}" rel="noopener nofollow">the filing on SEC EDGAR</a> · SEC CIK ${f.cik}</p>
 <div class="pp-scroll" role="region" tabindex="0" aria-label="Holdings"><table class="pp-table"><thead><tr><th scope="col">Holding</th><th scope="col" class="num">Value</th><th scope="col" class="num">Weight</th><th scope="col" class="num">Shares</th><th scope="col">Since last quarter</th></tr></thead>
 <tbody>${f.positions.map((p) => html`<tr class="${(CHANGE[p.change] || [])[1] || ''}"><td data-label="Holding">${security(p, known)}${p.put_call ? html` <small class="fd-opt">${p.put_call === 'PUT' ? 'put options' : 'call options'}</small>` : ''}${p.title_class && !/^(COM|CL A|COMMON|CL B)$/.test(p.title_class) && !p.put_call ? html` <small>${p.title_class}</small>` : ''}</td>
 <td class="num" data-label="Value">${usd(p.value_usd)}</td><td class="num" data-label="Weight">${pct(p.weight)}</td><td class="num" data-label="Shares">${shares(p.shares)}${p.share_type === 'PRN' ? ' principal' : ''}</td>
@@ -46,7 +47,7 @@ ${f.sold_out.length ? html`<h2>Sold out since the quarter before</h2><ul class="
 /** A company page's section: the funds whose newest report holds it. */
 function holdersSection(list) {
     if (!list || !list.length) return '';
-    return html`<section aria-labelledby="fd-h"><h2 id="fd-h">Funds that hold it</h2><ul class="pp-people">${list.slice(0, 12).map((h) => html`<li><a href="${fundHref(h.fund)}">${h.fund.label}</a> <small>${h.fund.manager || ''} · ${shares(h.shares)} shares · ${usd(h.value_usd)}${h.weight != null ? ` · ${pct(h.weight)} of the fund` : ''} · quarter to ${h.period}</small></li>`)}</ul></section>`;
+    return html`<section aria-labelledby="fd-h"><h2 id="fd-h">Funds that hold it</h2><ul class="pp-people">${list.slice(0, 12).map((h) => html`<li><a href="${fundHref(h.fund)}">${h.fund.label}</a> <small>${h.fund.manager || ''} · ${shares(h.shares)} shares · ${usd(h.value_usd)}${h.weight != null ? ` · ${pct(h.weight)} of the fund` : ''} · quarter to ${withDate(h.period)}</small></li>`)}</ul></section>`;
 }
 
 const STYLES = `

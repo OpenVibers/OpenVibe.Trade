@@ -6,6 +6,7 @@
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const rights = require('openvibe-sdk/data-rights');
 const tradingview = require('./tradingview');
+const { day } = require('./dates');
 
 /** The words and link a source wants beside its data (openvibe-sdk/data-rights). */
 const creditLine = (id) => { const c = rights.credit(id); return c ? html`<a href="${c.href}" rel="noopener">${c.text}</a>` : ''; };
@@ -56,7 +57,7 @@ function stocksTable(list) {
 <tbody>${list.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol}</small></td>
 <td class="num" data-label="Close">${money(x.price)}</td><td class="num" data-label="Day">${change(x.change_24h_pct)}</td><td class="num" data-label="7 d">${change(x.change_7d_pct)}</td><td class="num" data-label="Traded">${money(x.volume_24h, { cents: false })}</td></tr>`)}</tbody></table></div>`;
 }
-const stockWords = (s) => (s && s.on ? (s.newest ? `Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${s.newest}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
+const stockWords = (s) => (s && s.on ? (s.newest ? html`Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${day(s.newest)}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
 
 function stocksPage({ list, gainers, losers, stocks }) {
     // Without a source whose terms let us show its closes: TradingView's own list, and what Trade knows itself about the companies.
@@ -120,7 +121,7 @@ function priceSection({ quote, points, range, symbol, kind = null, keepMs = Infi
 <p class="mk-now"><span class="mk-big">${money(quote.price)}</span> ${change(quote.change_24h_pct)} <small>${e.day ? 'on the day' : '24 h'}</small> ${quote.change_7d_pct != null ? html`${change(quote.change_7d_pct)} <small>7 d</small>` : ''}</p>
 <p class="muted">As of ${when(quote.as_of)}, ${creditLine(quote.source) || html`read from ${SOURCES[quote.source.split(':')[0]] || quote.source}`}${e.note ? `, ${e.note}` : ''}.</p>
 ${longRun ? html`${rangeTabs(`/i/${encodeURIComponent(symbol)}`, range)}${raw(String(chart(points, { label: `${symbol} price` })))}` : html`${raw(String(chart(points, { label: `${symbol} price, the last day` })))}${!archived && (!quote.rank || quote.rank <= 50) ? tradingview.priceOf(symbol, quote.kind) : ''}`}
-<dl class="mk-facts">${quote.market_cap != null ? html`<dt>Market cap</dt><dd>${money(quote.market_cap)}</dd>` : ''}${quote.volume_24h != null ? html`<dt>Volume, 24 h</dt><dd>${money(quote.volume_24h)}</dd>` : ''}${quote.high_24h != null ? html`<dt>${e.day ? 'Day\'s range' : '24 h range'}</dt><dd>${money(quote.low_24h)} – ${money(quote.high_24h)}</dd>` : ''}${e.open != null ? html`<dt>Open</dt><dd>${money(e.open)}</dd>` : ''}${e.shares_volume != null ? html`<dt>Shares traded</dt><dd>${Number(e.shares_volume).toLocaleString('en-US', { maximumFractionDigits: 0 })}</dd>` : ''}${e.ath ? html`<dt>All-time high</dt><dd>${money(e.ath)}${e.ath_date ? ` (${String(e.ath_date).slice(0, 10)})` : ''}</dd>` : ''}${e.circulating_supply ? html`<dt>In circulation</dt><dd>${Number(e.circulating_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}${e.max_supply ? ` of ${Number(e.max_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}</dd>` : ''}${quote.rank ? html`<dt>Rank by market cap</dt><dd>${quote.rank}</dd>` : ''}</dl>
+<dl class="mk-facts">${quote.market_cap != null ? html`<dt>Market cap</dt><dd>${money(quote.market_cap)}</dd>` : ''}${quote.volume_24h != null ? html`<dt>Volume, 24 h</dt><dd>${money(quote.volume_24h)}</dd>` : ''}${quote.high_24h != null ? html`<dt>${e.day ? 'Day\'s range' : '24 h range'}</dt><dd>${money(quote.low_24h)} – ${money(quote.high_24h)}</dd>` : ''}${e.open != null ? html`<dt>Open</dt><dd>${money(e.open)}</dd>` : ''}${e.shares_volume != null ? html`<dt>Shares traded</dt><dd>${Number(e.shares_volume).toLocaleString('en-US', { maximumFractionDigits: 0 })}</dd>` : ''}${e.ath ? html`<dt>All-time high</dt><dd>${money(e.ath)}${e.ath_date ? html` (${day(e.ath_date)})` : ''}</dd>` : ''}${e.circulating_supply ? html`<dt>In circulation</dt><dd>${Number(e.circulating_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}${e.max_supply ? ` of ${Number(e.max_supply).toLocaleString('en-US', { maximumFractionDigits: 0 })}` : ''}</dd>` : ''}${quote.rank ? html`<dt>Rank by market cap</dt><dd>${quote.rank}</dd>` : ''}</dl>
 ${rights.may(quote.source, 'pass_on') ? html`<p class="muted">History: <a href="/api/v1/history/${encodeURIComponent(symbol)}?range=${range}">/api/v1/history/${symbol}?range=${range}</a></p>` : ''}</section>`;
 }
 

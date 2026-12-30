@@ -11,6 +11,7 @@ const { define } = require('./routes');
 const views = require('../render/funds');
 const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
+const { FEEDS, trail } = require('../render/page-meta');
 
 function createFundsPages(ctx) {
     const { funds, instruments, common, urls } = ctx;
@@ -18,9 +19,11 @@ function createFundsPages(ctx) {
     const listing = (path, words = 200) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: words }, { policy: { minWords: 0 } });
     define(router, 'get', '/funds', 'showFunds', async (req, res) => {
         res.set('Cache-Control', 'public, max-age=300');
+        const decision = listing('/funds');
         common.page(req, res, {
-            title: 'What the famous funds own', canonical: urls.abs('/funds'), decision: listing('/funds'),
+            title: 'What the famous funds own', canonical: urls.abs('/funds'), decision,
             description: 'Berkshire Hathaway, Bridgewater, ARK, Pershing Square and more: their portfolios from SEC Form 13F and what changed since the quarter before.',
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Funds' }], urls.abs, urls.abs('/funds'))].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.fundsPage({ list: await funds.list() }),
         });
     });
@@ -35,9 +38,11 @@ function createFundsPages(ctx) {
         res.set('Cache-Control', 'public, max-age=300');
         if (json) return res.json(f);
         if (key !== canonical.slice(3)) return res.redirect(301, canonical);
+        const decision = listing(canonical, 300);
         common.page(req, res, {
-            title: `${f.label}${f.manager ? ` (${f.manager})` : ''}: holdings`, canonical: urls.abs(canonical), decision: listing(canonical, 300),
+            title: `${f.label}${f.manager ? ` (${f.manager})` : ''}: holdings`, canonical: urls.abs(canonical), decision,
             description: `${f.label}'s portfolio from SEC Form 13F${f.report ? ` for the quarter to ${f.report.period}` : ''}: every holding, its weight, and what was bought and sold.`,
+            feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Funds', url: '/funds' }, { name: f.label }], urls.abs, urls.abs(canonical))].filter(Boolean),
             inlineStyles: [people.STYLES, views.STYLES], body: views.fundPage({ f, known: await instruments.existing(symbolsOf(f.positions, f.sold_out)) }),
         });
     });

@@ -5,6 +5,7 @@
  */
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { hasPage } = require('./tickers');
+const { day } = require('./dates');
 
 const usd = (v) => {
     if (v == null || !Number.isFinite(Number(v))) return '–';
@@ -43,7 +44,7 @@ function signalWords(s, known = null) {
     const d = s.data || {};
     if (s.kind === 'big_sale') return html`${who} sold ${usd(s.value_usd)} of ${sym} in one trade${d.plan_10b5_1 ? ' (a planned sale, 10b5-1)' : ''}`;
     if (s.kind === 'stake_sold') return html`${who} sold ${pct(d.share)} of their ${sym} shares in ${d.days} days (${usd(s.value_usd)})`;
-    if (s.kind === 'first_sale') return html`${who} sold ${sym} for the first time ${d.previous_sale ? html`since ${d.previous_sale}` : html`in at least ${d.years} years`}`;
+    if (s.kind === 'first_sale') return html`${who} sold ${sym} for the first time ${d.previous_sale ? html`since ${day(d.previous_sale)}` : html`in at least ${d.years} years`}`;
     if (s.kind === 'cluster_selling') return html`${(d.people || []).length} insiders sold ${sym} within ${d.days} days: ${raw((d.people || []).slice(0, 6).map((p) => html`<a href="${personHref({ cik: p.id.slice(4), slug: '' })}">${p.name}</a>`.toString()).join(', '))}`;
     if (s.kind === 'own_money_buy') return html`${who} bought ${usd(s.value_usd)} of ${sym} with their own money`;
     return html`${s.kind}`;
@@ -52,7 +53,7 @@ const SIGNAL_TONE = { big_sale: 'is-sell', stake_sold: 'is-sell', first_sale: 'i
 
 function signalList(list, known = null) {
     if (!list.length) return html`<p class="empty">No signals yet.</p>`;
-    return html`<ul class="pp-signals">${list.map((s) => html`<li class="${SIGNAL_TONE[s.kind] || ''}"><time datetime="${s.on}">${s.on}</time> <span>${signalWords(s, known)}</span></li>`)}</ul>`;
+    return html`<ul class="pp-signals">${list.map((s) => html`<li class="${SIGNAL_TONE[s.kind] || ''}">${day(s.on)} <span>${signalWords(s, known)}</span></li>`)}</ul>`;
 }
 
 function rowsTable(rows, { who = true, known = null } = {}) {
@@ -60,7 +61,7 @@ function rowsTable(rows, { who = true, known = null } = {}) {
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Insider transactions"><table class="pp-table">
 <thead><tr><th scope="col">Date</th>${who ? html`<th scope="col">Who</th>` : ''}<th scope="col">Company</th><th scope="col">What</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Held after</th><th scope="col">Filing</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr class="${r.code === 'S' ? 'is-sell' : r.code === 'P' ? 'is-buy' : ''}">
-<td data-label="Date"><time datetime="${r.date || ''}">${r.date || '–'}</time>${r.date_suspect ? html` <small>Later than its filing on ${r.filed}: likely a typo, listed by the filing date.</small>` : ''}</td>
+<td data-label="Date">${day(r.date)}${r.date_suspect ? html` <small>Later than its filing on ${day(r.filed)}: likely a typo, listed by the filing date.</small>` : ''}</td>
 ${who ? html`<td data-label="Who">${r.person ? html`<a href="${personHref(r.person)}">${r.person.name}</a>` : '–'}</td>` : ''}
 <td data-label="Company">${company(r.symbol, null, known)}</td>
 <td data-label="What">${r.what || r.code || '–'}${r.derivative ? html` <small>(${r.security || 'derivative'})</small>` : ''}${r.plan_10b5_1 ? html` <small title="Made under a 10b5-1 trading plan set up in advance">plan</small>` : ''}${r.direct === 'I' ? html` <small title="${r.nature || 'Held indirectly'}">indirect</small>` : ''}</td>
@@ -75,8 +76,8 @@ function peoplePage({ stats, sellers, buyers, signals, newest, q = '', found = n
 <h1>People and their stocks</h1>
 <p class="lede">Every insider SEC filings name: chief executives, directors, big owners. What they hold, what they buy and sell, and when they sell off. ${DISCLAIMER}</p>
 <form class="search" method="get" action="/people" role="search"><label for="pq">Find a person</label><input id="pq" name="q" type="search" maxlength="80" value="${q}" placeholder="Name, as filed with the SEC" data-ov-trending-items="${JSON.stringify(examples)}"><button type="submit">Find</button></form>
-${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li><a href="${personHref(p)}">${p.name}</a> <small>${p.companies || ''}${p.last_filed ? ` · last filed ${p.last_filed}` : ''}</small></li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
-<p class="muted">${shares(stats.people)} people · ${shares(stats.rows)} reported rows · newest filing ${stats.newest || '–'}${stats.queued ? ` · ${shares(stats.queued)} filings still being read` : ''}</p>
+${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li><a href="${personHref(p)}">${p.name}</a> <small>${p.companies || ''}${p.last_filed ? html` · last filed ${day(p.last_filed)}` : ''}</small></li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
+<p class="muted">${shares(stats.people)} people · ${shares(stats.rows)} reported rows · newest filing ${day(stats.newest)}${stats.queued ? ` · ${shares(stats.queued)} filings still being read` : ''}</p>
 <div class="pp-grid">
 <section aria-labelledby="pp-sold"><h2 id="pp-sold">Sold the most, last 30 days</h2>${moversTable(sellers, known)}</section>
 <section aria-labelledby="pp-bought"><h2 id="pp-bought">Bought with their own money, last 30 days</h2>${moversTable(buyers, known)}</section>
@@ -86,7 +87,7 @@ ${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People name
 }
 function moversTable(list, known = null) {
     if (!list.length) return html`<p class="empty">None in the filings read so far.</p>`;
-    return html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${personHref(m.person)}">${m.person.name}</a> <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${m.last}</small></li>`)}</ol>`;
+    return html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${personHref(m.person)}">${m.person.name}</a> <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${day(m.last)}</small></li>`)}</ol>`;
 }
 
 /** An AI-written dossier (domain/dossiers.js): the summary, each fact with its date and its sources, labelled as such. */
@@ -94,8 +95,8 @@ function dossierSection(d) {
     if (!d) return '';
     return html`<section aria-labelledby="pp-brief" class="pp-dossier"><h2 id="pp-brief">In brief <small class="pp-ai">AI-written, not reviewed</small></h2>
 <p>${d.summary}</p>
-${d.facts.length ? html`<ul class="pp-facts">${d.facts.map((f) => html`<li>${f.text}${f.date ? html` <small>${f.date}</small>` : ''} ${f.sources.map((s, i) => (s.url ? html`<a href="${s.url}" rel="noopener nofollow" title="${s.title}">[${i + 1}]</a>` : html`<span title="${s.title}">[${i + 1}]</span>`))}</li>`)}</ul>` : ''}
-<p class="muted">Written by OpenVibe AI on ${d.created_at.slice(0, 10)} only from the filings, reports and news Trade holds; each line links the sources it rests on. Information only; not investment advice.</p></section>`;
+${d.facts.length ? html`<ul class="pp-facts">${d.facts.map((f) => html`<li>${f.text}${f.date ? html` <small>${day(f.date)}</small>` : ''} ${f.sources.map((s, i) => (s.url ? html`<a href="${s.url}" rel="noopener nofollow" title="${s.title}">[${i + 1}]</a>` : html`<span title="${s.title}">[${i + 1}]</span>`))}</li>`)}</ul>` : ''}
+<p class="muted">Written by OpenVibe AI on ${day(d.created_at)} only from the filings, reports and news Trade holds; each line links the sources it rests on. Information only; not investment advice.</p></section>`;
 }
 
 function personPage({ p, known = null }) {
@@ -103,18 +104,18 @@ function personPage({ p, known = null }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }]))}
 <h1>${p.name}</h1>
 <p class="lede">${p.roles.length ? raw(p.roles.slice(0, 4).map((r) => html`${roleWords(r)} of ${company(r.symbol, r.issuer, known)}`.toString()).join(' · ')) : (p.kind === 'entity' ? 'An entity that reports its holdings to the SEC.' : 'An insider who reports to the SEC.')}</p>
-<p class="muted">SEC CIK ${p.cik} · last filed ${p.last_filed || '–'} · ${DISCLAIMER}</p>
+<p class="muted">SEC CIK ${p.cik} · last filed ${day(p.last_filed)} · ${DISCLAIMER}</p>
 ${dossierSection(p.dossier)}
 <section aria-labelledby="pp-pf"><h2 id="pp-pf">Their portfolio, from what they filed</h2>
 ${pf.positions.length ? html`<p class="pp-total"><strong>${usd(pf.total_usd)}</strong> <span>in the companies they report on, priced by ${pf.priced_by}</span></p>
 <div class="pp-scroll" role="region" tabindex="0" aria-label="Portfolio"><table class="pp-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Weight</th></tr></thead>
-<tbody>${pf.positions.map((x) => html`<tr><td data-label="Company">${company(x.symbol, x.name, known)}</td><td class="num" data-label="Shares">${shares(x.shares)}</td><td class="num" data-label="Price">$${Number(x.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} <small>${x.price_on}</small></td><td class="num" data-label="Value">${usd(x.value_usd)}</td><td class="num" data-label="Weight">${pct(x.weight)}</td></tr>`)}</tbody></table></div>
+<tbody>${pf.positions.map((x) => html`<tr><td data-label="Company">${company(x.symbol, x.name, known)}</td><td class="num" data-label="Shares">${shares(x.shares)}</td><td class="num" data-label="Price">$${Number(x.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} <small>${day(x.price_on)}</small></td><td class="num" data-label="Value">${usd(x.value_usd)}</td><td class="num" data-label="Weight">${pct(x.weight)}</td></tr>`)}</tbody></table></div>
 <p class="muted">Only what they report to the SEC as an insider: other investments, private companies and cash are not in it.</p>` : html`<p class="empty">No priced holdings yet: their filings name no common stock with a reported price.</p>`}
 <p>Last 90 days: sold <strong>${usd(p.last_90_days.sold_usd)}</strong> · bought <strong>${usd(p.last_90_days.bought_usd)}</strong></p></section>
 <section aria-labelledby="pp-sigs"><h2 id="pp-sigs">Signals</h2>${signalList(p.signals, known)}</section>
 ${p.news && (p.news.length || (p.news_left_out && p.news_left_out.rows)) ? html`<section aria-labelledby="pp-news"><h2 id="pp-news">In the news</h2>${newsList(p.news, { left: p.news_left_out ? p.news_left_out.rows : 0 })}</section>` : ''}
 <section aria-labelledby="pp-hold"><h2 id="pp-hold">Everything they hold</h2>
-${p.holdings.length ? html`<ul class="pp-holdings">${p.holdings.map((h) => html`<li>${company(h.symbol, null, known)} · ${h.security || 'security'}${h.direct === 'I' ? html` <small>(indirect${h.nature ? `: ${h.nature}` : ''})</small>` : ''}: <strong>${shares(h.shares)}</strong> <small>as of ${h.as_of}</small></li>`)}</ul>` : html`<p class="empty">No holdings reported yet.</p>`}</section>
+${p.holdings.length ? html`<ul class="pp-holdings">${p.holdings.map((h) => html`<li>${company(h.symbol, null, known)} · ${h.security || 'security'}${h.direct === 'I' ? html` <small>(indirect${h.nature ? `: ${h.nature}` : ''})</small>` : ''}: <strong>${shares(h.shares)}</strong> <small>as of ${day(h.as_of)}</small></li>`)}</ul>` : html`<p class="empty">No holdings reported yet.</p>`}</section>
 <section aria-labelledby="pp-tx"><h2 id="pp-tx">Every trade and grant they reported</h2>${rowsTable(p.rows, { who: false, known })}<p><a href="${personHref(p)}.json">This page as JSON</a></p></section>`;
 }
 
@@ -148,7 +149,7 @@ ${AS_OF}`;
 function newsList(list, { who = false, known = null, left = 0 } = {}) {
     const held = left ? html`<p class="muted">${left} more not shown: ${left === 1 ? 'its site does' : 'their sites do'} not allow it.</p>` : '';
     if (!list.length) return html`<p class="empty">No news found yet.</p>${held}`;
-    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? ` · ${n.published}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>${held}`;
+    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? html` · ${day(n.published)}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>${held}`;
 }
 
 function newsPage({ list, left = { rows: 0 }, known = null }) {
@@ -164,7 +165,7 @@ function issuerSection(x, known = null) {
     if (!x || (!x.insiders.length && !x.rows.length)) return '';
     const l = x.last_90_days;
     return html`<section aria-labelledby="ins-h" class="pp-issuer"><h2 id="ins-h">Insiders</h2>
-<p>Last 90 days: <strong>${usd(l.sold_usd)}</strong> sold by ${l.sellers} · <strong>${usd(l.bought_usd)}</strong> bought by ${l.buyers}${x.price ? html` · last price an insider reported $${Number(x.price.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} on ${x.price.on}` : ''}</p>
+<p>Last 90 days: <strong>${usd(l.sold_usd)}</strong> sold by ${l.sellers} · <strong>${usd(l.bought_usd)}</strong> bought by ${l.buyers}${x.price ? html` · last price an insider reported $${Number(x.price.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} on ${day(x.price.on)}` : ''}</p>
 ${x.signals.length ? signalList(x.signals.slice(0, 5), known) : ''}
 ${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li><a href="${personHref(i.person)}">${i.person.name}</a> <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
 ${rowsTable(x.rows.slice(0, 10), { known })}

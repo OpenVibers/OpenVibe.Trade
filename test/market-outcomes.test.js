@@ -79,7 +79,7 @@ const HOUR = 3600e3;
     await check('past max_age the value stays, marked stale with the reason', async () => {
         t.clock.advance(4 * HOUR);
         const r = await t.get('/i/ACME');
-        assert.ok(r.text.includes('ovk-badge--warn') && r.text.includes('stale since 22 Sep'), 'the stale pill keeps its stale-since time');
+        assert.ok(r.text.includes('ovk-badge--warn') && /stale since <time datetime="[^"]+" data-ov-time="datetime">22 Sep /.test(r.text), 'the stale pill keeps its stale-since time');
         assert.ok(r.text.includes('The value is older than its 1 hour maximum age.'), 'the reason is max age, not source staleness');
         assert.ok(r.text.includes('<data value="10.50">10.50</data>'), 'the old value is never replaced');
     });

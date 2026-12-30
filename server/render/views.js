@@ -23,6 +23,7 @@ const { html, raw, breadcrumbsHtml, paginationHtml } = require('openvibe-publish
 const showcase = require('openvibe-shared/showcase');
 const kit = require('openvibe-shared/kit');
 const glyphs = require('openvibe-shared/glyphs');
+const { withDate } = require('./dates');
 
 const ISO = (v) => (v == null ? null : (typeof v === 'number' ? new Date(v).toISOString() : String(v)));
 
@@ -123,11 +124,12 @@ function freshnessExplanation(o) {
             ? `Current: inside its ${age} maximum age and the source freshness window.`
             : 'Current: no maximum age is set for this value, so the source freshness window decides.';
     }
-    const since = f.stale_since ? ` since ${fullWhen(f.stale_since)}` : '';
-    if (f.reason === 'value_older_than_max_age' && age) return `Stale${since}: the value is older than its ${age} maximum age.`;
-    if (f.reason === 'source_stale') return `Stale${since}: the source is behind its own freshness window.`;
+    // The day it went stale is a <time> a program can read, like every other date on the page.
+    const since = f.stale_since ? html` since ${timeTag(f.stale_since, fullWhen(f.stale_since))}` : '';
+    if (f.reason === 'value_older_than_max_age' && age) return html`Stale${since}: the value is older than its ${age} maximum age.`;
+    if (f.reason === 'source_stale') return html`Stale${since}: the source is behind its own freshness window.`;
     if (f.reason === 'source_unknown') return 'Stale: the source has not reported its freshness.';
-    return `Stale${since}: the source is stale.`;
+    return html`Stale${since}: the source is stale.`;
 }
 
 function csrfField(token) { return html`<input type="hidden" name="_csrf" value="${token}">`; }
@@ -192,7 +194,7 @@ function instrumentsTable({ instruments, latest = new Map(), latestDocs = new Ma
     // On a phone the time already fills its narrow column, so the number goes under the symbol instead (trade.css), where
     // the row is always taller than the symbol and it adds no line.
     const latestCell = (i, o, d) => (o
-        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? `, ${o.period}` : html`, ${when(o.observed_at)}`}${viewCount(i)}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
+        ? html`<td class="num"><data value="${o.value}">${grouped(o.value)}</data> ${o.unit} <span class="muted">${labelOf(o.metric)}${o.period ? html`, ${withDate(o.period)}` : html`, ${when(o.observed_at)}`}${viewCount(i)}</span>${o.freshness && o.freshness.stale ? html` ${staleBadge(o.freshness)}` : ''}</td>`
         : d ? html`<td><a href="${urls.path.instrument(i)}#${d.id}">${d.form_type ? html`<span class="badge">${d.form_type}</span> ` : ''}filed ${when(d.published_at || d.first_seen_at)}${viewCount(i)}</a></td>`
             : html`<td><span class="muted">on the SEC's company list${viewCount(i)}</span></td>`);
     const rows = instruments.map((i) => html`<tr${viewAttr(i)}>
@@ -272,9 +274,9 @@ function observationsList(instrument, observations, sourceNames = new Map()) {
         const sourceName = sourceNames.get(o.source.key) || o.source.key;
         const price = isPriceMetric(o.metric);
         const row = html`<li id="${o.id}" class="obs-item${o.freshness.stale ? ' is-stale' : ''}">
-<div class="obs-name">${labelOf(o.metric)}${o.period ? html` <span class="obs-period">(${o.period})</span>` : ''}</div>
+<div class="obs-name">${labelOf(o.metric)}${o.period ? html` <span class="obs-period">(${withDate(o.period)})</span>` : ''}</div>
 <div class="obs-value-row"><div class="obs-value"><data value="${o.value}">${grouped(o.value)}</data> <small>${o.unit}${o.currency && o.currency !== o.unit ? ` ${o.currency}` : ''}</small></div>
-<span class="ovk-badge ovk-badge--${o.freshness.stale ? 'warn' : 'ok'}" title="${freshnessTitle(o)}">${o.freshness.stale ? `stale${o.freshness.stale_since ? html` since ${shortWhen(o.freshness.stale_since)}` : ''}` : 'current'}</span></div>
+<span class="ovk-badge ovk-badge--${o.freshness.stale ? 'warn' : 'ok'}" title="${freshnessTitle(o)}">${o.freshness.stale ? html`stale${o.freshness.stale_since ? html` since ${timeTag(o.freshness.stale_since, shortWhen(o.freshness.stale_since))}` : ''}` : 'current'}</span></div>
 ${price ? html`<div class="obs-note">Not a live quote</div>` : ''}
 <p class="obs-line">Observed ${timeTag(o.observed_at, shortWhen(o.observed_at))} · ${o.source.url ? html`<a href="${o.source.url}" rel="nofollow noopener">${sourceName} ${raw(glyphs.svg('open', { size: 14 }))}</a>` : html`${sourceName}`}</p>
 <details class="obs-details"><summary>Source details</summary>
@@ -495,7 +497,8 @@ ${documentsSection(instrument, documents, { pager: d.pager, urls })}
 // ── Sources ──────────────────────────────────────────────────────────────────
 
 function sourcesPage({ sources, sync }) {
-    return html`<h1>Source freshness</h1>
+    return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Sources' }]))}
+<h1>Source freshness</h1>
 <p class="lede">Every source Trade shows data from, with its last successful fetch. A stale source's data stays on the pages with its timestamps and a “stale since” label; it is never replaced with an invented value.</p>
 ${sourcesTable(sources, { caption: 'Sources and their freshness, computed with this site’s clock.' })}
 <p class="muted">Synchronisation with OpenVibe.Sources: ${!sync.enabled ? 'not configured' : sync.last_error ? html`failing since ${when(sync.last_error_at)} (${sync.last_error})` : sync.last_ok_at ? html`last succeeded ${when(sync.last_ok_at)}` : 'not run yet'}.</p>`;

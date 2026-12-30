@@ -13,7 +13,7 @@ const mk=(traded_on,filed,id)=>{const t={member:{id,slug:'dummy',name:`Dummy Per
 const trades=[mk('2028-02-23','2026-12-22',1),mk('2026-12-30',null,2),mk('2026-12-01','2026-12-22',3)];
 const data={stats:{instruments:0},v2:{congress:trades},briefs:[],rates:[],reports:[],forms:[],recent,movers:{instruments:[],latest:new Map(),latestDocs:new Map()},faq:home.faqItems()};
 const body=String(home.homePage(data,urls));
-assert.match(body,/trade date filed as 2028-02-23, after the report/);assert.match(body,/trade date filed as 2026-12-30, in the future/);assert.match(body,/traded 2026-12-01/);
+assert.match(body,/trade date filed as 2028-02-23, after the report/);assert.match(body,/trade date filed as 2026-12-30, in the future/);assert.match(body,/traded <time datetime="2026-12-01">2026-12-01<\/time>/);
 const doc=parseHTML(body).document;
 assert.equal(doc.querySelectorAll('#recent > section > ul.docs > li').length,2, 'interleaved AA and BB appear as two lines');
 assert.match(doc.querySelector('#recent .filing-group summary').textContent,/4 × 2.*4\/A/s);
