@@ -39,7 +39,7 @@ tr.is-stale td, tr.is-stale th { background: rgba(245, 158, 11, .07); }
 .filing-row { grid-template-columns: auto minmax(0, 1fr) auto auto 16px; list-style: none; min-height: 44px; }
 .filing-row::-webkit-details-marker { display: none; }
 summary.filing-row { cursor: pointer; }
-.filing-symbol { grid-area: 1 / 1; z-index: 1; align-self: start; display: flex; align-items: center; min-width: 44px; min-height: 44px; }
+.filing-symbol { grid-area: 1 / 1; z-index: 1; align-self: start; display: flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; }
 .filing-row > .filing-main { display: grid; justify-content: normal; grid-area: 1 / 1 / 2 / -1; grid-template-columns: subgrid; min-height: 44px; color: inherit; text-decoration: none; }
 .filing-name { grid-column: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .filing-forms { grid-column: 3; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
