@@ -83,7 +83,7 @@ function createPages(ctx) {
             instruments.countByKind(), documents.stats(now - DAY), observations.stats(), ctx.briefs.stats(), ctx.briefs.recent(6),
             ctx.marketBriefs.latestReviewed(), ctx.marketBriefs.latestUnreviewed(),
             observations.rates(), documents.recentOf(['10-K', '10-Q', '20-F', '40-F'], { limit: 8 }), documents.formCounts(now - 7 * DAY),
-            documents.recent(8), instruments.page({ limit: 8, offset: 0 }),
+            documents.recentGroups(8), instruments.page({ limit: 8, offset: 0 }),
         ]);
         const rates = await Promise.all(rateRows.map(async (r) => ({ ...r, dto: await observations.dto(r.latest, { now }) })));
         // Trade v2 (12-04): the people moving the market, the signals, prices and the game economies, first.

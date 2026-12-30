@@ -8,6 +8,7 @@ const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { usd, newsList, dossierSection } = require('./people');
 const { hasPage } = require('./tickers');
 const { day } = require('./dates');
+const { dateFields } = require('../domain/congress-date');
 
 const memberHref = (m) => `/congress/${Number(m.id)}-${m.slug || 'member'}`;
 const seat = (m) => {
@@ -27,12 +28,22 @@ const source = (m) => (m.chamber === 'senate' ? 'the Senate\'s eFD' : 'the Clerk
 const company = (t, known) => (t.symbol
     ? html`${hasPage(known, t.symbol) ? html`<a href="/i/${encodeURIComponent(t.symbol)}">${t.symbol}</a>` : t.symbol} <small>${t.asset}</small>`
     : html`${t.asset}${t.asset_type_label ? html` <small>${t.asset_type_label}</small>` : ''}`);
+// A checked date stays as filed, and the warning is plain text (also present in Markdown).
+const noted = (t) => !!(t.trade_date_note || dateFields(t).trade_date_note);
+const tradeDateWords = (t, prefix = '') => {
+    const note = t.trade_date_note || dateFields(t).trade_date_note;
+    return note ? html`<span class="cg-date-note">${note}</span>` : html`${prefix}${day(t.traded_on)}`;
+};
+const tradeDateWithSource = (t, prefix = '') => {
+    const note = t.trade_date_note || dateFields(t).trade_date_note;
+    return note && t.report_url ? html`<a class="cg-date-note" href="${t.report_url}" rel="noopener nofollow">${note}</a>` : tradeDateWords(t, prefix);
+};
 const filedWords = (t) => (t.days_to_file == null ? day(t.filed) : t.days_to_file > LATE_DAYS ? html`${day(t.filed)} <small class="cg-late">${t.days_to_file} days after</small>` : day(t.filed));
 
 function tradesTable(trades, { who = true, known = null } = {}) {
     if (!trades.length) return html`<p class="empty">No trades read yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Trades"><table class="pp-table"><thead><tr><th scope="col">Traded</th>${who ? html`<th scope="col">Member</th>` : html`<th scope="col">Owner</th>`}<th scope="col">Asset</th><th scope="col">Type</th><th scope="col" class="num">Amount</th><th scope="col">Reported</th></tr></thead>
-<tbody>${trades.map((t) => html`<tr class="${TONE[t.kind] || ''}"><td data-label="Traded">${day(t.traded_on)}</td>
+<tbody>${trades.map((t) => html`<tr class="${TONE[t.kind] || ''}"><td data-label="Traded">${tradeDateWords(t)}</td>
 ${who ? html`<td data-label="Member"><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)}${t.owner ? ` · ${t.owner_label.toLowerCase()}` : ''}</small></td>` : html`<td data-label="Owner">${t.owner_label}</td>`}
 <td data-label="Asset">${company(t, known)}</td><td data-label="Type">${t.kind_label}</td><td class="num" data-label="Amount">${range(t.amount_low, t.amount_high)}</td>
 <td data-label="Reported"><a href="${t.report_url}" rel="noopener nofollow">${filedWords(t)}</a></td></tr>`)}</tbody></table></div>`;
@@ -83,7 +94,7 @@ ${d.filings.length ? html`<section aria-labelledby="cg-rep"><h2 id="cg-rep">Repo
 /** A company page's section: members of Congress who reported trading it. */
 function companySection(trades) {
     if (!trades || !trades.length) return '';
-    return html`<section aria-labelledby="cg-co"><h2 id="cg-co">Congress trades in it</h2><ul class="pp-people">${trades.slice(0, 12).map((t) => html`<li><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)} · ${t.kind_label.toLowerCase()} ${range(t.amount_low, t.amount_high)} on ${day(t.traded_on)}${t.owner ? ` (${t.owner_label.toLowerCase()})` : ''}</small></li>`)}</ul>
+    return html`<section aria-labelledby="cg-co"><h2 id="cg-co">Congress trades in it</h2><ul class="pp-people">${trades.slice(0, 12).map((t) => html`<li><a href="${memberHref(t.member)}">${t.member.name}</a> <small>${seat(t.member)} · ${t.kind_label.toLowerCase()} ${range(t.amount_low, t.amount_high)} ${noted(t) ? '· ' : 'on '}${tradeDateWithSource(t)}${t.owner ? ` (${t.owner_label.toLowerCase()})` : ''}</small></li>`)}</ul>
 <p class="muted">${DISCLAIMER} <a href="/congress">Every Congress trade</a></p></section>`;
 }
 
@@ -92,4 +103,4 @@ const STYLES = `
 .cg-chip[aria-current="page"]{background:var(--accent,#2563eb);border-color:transparent;color:var(--on-accent,#fff)}.cg-late{color:#d29922}.cg-gap{flex:0 0 .6rem}
 `;
 
-module.exports = { congressPage, memberPage, companySection, memberHref, listHref, seat, range, STYLES };
+module.exports = { congressPage, memberPage, companySection, memberHref, listHref, seat, range, tradeDateWithSource, STYLES };

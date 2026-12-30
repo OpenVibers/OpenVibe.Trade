@@ -16,6 +16,7 @@
  * wakes the waiters behind it. Caps on waiters in all and per address; a place is freed when its client goes away;
  * stop() answers everyone at once. No price of any kind is in a row (data rights: shown is not passed on).
  */
+const { dayOf, annotateCongressChange } = require('./congress-date');
 const KINDS = Object.freeze(['filing', 'insider', 'signal', 'congress']);
 const PURGED = 'changes.purged';
 const DAY = 86_400_000;
@@ -42,7 +43,7 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
     const total = config.waiting == null ? 500 : config.waiting;
     const perAddress = config.waitingPerAddress == null ? 4 : config.waitingPerAddress;
     const checkMs = config.checkMs || 1000;
-    const COLS = 'tx, id, kind, first_seen_at, published_at, symbol, cik, form, items, title, url, source, corrects';
+    const COLS = 'tx, id, kind, ref, first_seen_at, published_at, symbol, cik, form, items, title, url, source, corrects';
     // as_of (ms, or null): only rows first seen and stored by then. A row is never rewritten (a revision is a row of its
     // own that corrects the last); one Sources has removed since is not shown, then or now.
     const KNOWN = 'AND (@asof::bigint IS NULL OR (first_seen_at <= @asof::bigint AND stored_at <= @asof::bigint))';
@@ -58,6 +59,8 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
         newest: db.prepare(`SELECT * FROM (SELECT ${COLS} FROM trade_changes WHERE tx < @h AND retracted_at IS NULL ${KNOWN}
             AND (@kinds::text[] IS NULL OR kind = ANY(@kinds::text[])) AND (@symbols::text[] IS NULL OR symbol = ANY(@symbols::text[]))
             ORDER BY tx DESC, id DESC LIMIT @limit) newest ORDER BY tx, id`),
+        congressDates: db.prepare(`SELECT t.doc_id || ':' || t.row_no AS ref,t.traded_on,f.filed FROM trade_congress_trades t
+            JOIN trade_congress_filings f ON f.doc_id=t.doc_id WHERE t.doc_id || ':' || t.row_no = ANY(?::text[])`),
         cut: db.prepare('SELECT max(tx) AS tx FROM trade_changes WHERE stored_at < ?'),
         purge: db.prepare('DELETE FROM trade_changes WHERE tx <= ?'),
         mark: db.prepare(`INSERT INTO trade_sync_state (name, cursor, last_ok_at) VALUES (?, ?, ?)
@@ -112,7 +115,14 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
             const top = await headBelow(h);
             next = top && (!from || behind(from, top)) ? top : from;
         }
-        return { rows: rows.map(asOf ? (r) => ({ ...dto(r), changed_since: false }) : dto), next: next ? key(next.tx, next.id) : (await beginning()).cursor };
+        // Only the read-time presentation of the public filing is annotated; cursors, stored rows and old day files stay as they were.
+        const refs = rows.filter(r => r.kind === 'congress').map(r => r.ref);
+        const dates = refs.length ? new Map((await q.congressDates.all(refs)).map(r => [r.ref, r])) : new Map();
+        const today = dayOf(asOf ? asOf.at : store.now());
+        return { rows: rows.map(r => {
+            const out = annotateCongressChange(dto(r), dates.get(r.ref), today);
+            return asOf ? { ...out, changed_since: false } : out;
+        }), next: next ? key(next.tx, next.id) : (await beginning()).cursor };
     }
 
     // ── Waiting ──

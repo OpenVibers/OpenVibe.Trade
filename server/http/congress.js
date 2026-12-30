@@ -4,7 +4,7 @@
  *   GET /congress (?side=P|S, ?chamber=house|senate, ?page=), /congress/:id-:slug(.json)   the trades; one member's
  *   GET /api/v1/congress/trades (?side, ?chamber, ?symbol, ?member, ?sort=traded|filed, ?limit, ?offset, ?before=YYYY-MM-DD, ?cursor=)
  *       `next` is the cursor of the page after (null at the end): every row once, also when new ones arrive between pages.
- *       before= is the day the sort is by (traded_on, or filed with sort=filed): only rows before it.
+ *       before= is the day the sort is by (trade_date_order, or filed with sort=filed): only rows before it.
  *       as_of=<ISO time>: only trades from reports read by then, as they read then (http/as-of.js), with first_seen_at
  *       and changed_since.
  *   GET /api/v1/congress/members (?days, ?chamber), /api/v1/congress/members/:id, /api/v1/congress/popular (?days)

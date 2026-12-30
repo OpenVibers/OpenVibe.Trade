@@ -40,7 +40,29 @@ const s = (v) => String(v);
             member: { id: 7, slug: 'jane-doe', name: 'Jane Doe', chamber: 'house', state_dst: 'CA12' },
             kind: 'P', kind_label: 'Purchase', amount_low: 1001, amount_high: 15000, traded_on: ymd('13/45/2026'), owner: null,
         }]));
-        assert.ok(out.includes('on 2026-13-45') && !out.includes('datetime="2026-13'), out);
+        // Main's rule since #675 (domain/congress-date.js): a trade day that is not a calendar date says so, as filed.
+        assert.ok(out.includes('· <span class="cg-date-note">trade date filed as 2026-13-45, not a calendar date</span>') && !out.includes('datetime="2026-13'), out);
+    });
+
+    await check('a Congress trade: its days are <time>s, and a trade day #675 marks as impossible keeps its note and no <time>', async () => {
+        const home = require('../server/render/home');
+        const member = { id: 7, slug: 'jane-doe', name: 'Jane Doe', chamber: 'house', state_dst: 'CA12' };
+        const t = (traded_on, filed, id) => ({ member, kind: 'S', kind_label: 'Sale', owner: null, owner_label: 'Self', asset: 'Example', symbol: 'AA',
+            amount_low: 1001, amount_high: 15000, traded_on, filed, report_url: `https://fixture.invalid/report-${id}`,
+            ...require('../server/domain/congress-date').dateFields({ traded_on, filed }, '2026-12-29') });
+        const ok = t('2026-12-01', '2026-12-22', 1), after = t('2028-02-23', '2026-12-22', 2);
+        const pane = s(home.homePanes({ stats: {}, v2: { congress: [ok, after] }, briefs: [], rates: [], reports: [], forms: [], recent: [],
+            movers: { instruments: [], latest: new Map(), latestDocs: new Map() } }, null).find((p) => p.id === 'congress').html);
+        assert.ok(pane.includes('· traded <time datetime="2026-12-01">2026-12-01</time>, reported <time datetime="2026-12-22">2026-12-22</time>'), pane);
+        assert.ok(pane.includes('<a class="cg-date-note" href="https://fixture.invalid/report-2" rel="noopener nofollow">trade date filed as 2028-02-23, after the report</a>, reported <time datetime="2026-12-22">'), pane);
+        const table = s(congress.memberPage({ d: { member, trades: [ok, after], by_ticker: [], filings: [] } }));
+        assert.ok(table.includes('<td data-label="Traded"><time datetime="2026-12-01">2026-12-01</time></td>'), table);
+        assert.ok(table.includes('<td data-label="Traded"><span class="cg-date-note">trade date filed as 2028-02-23, after the report</span></td>'), table);
+        assert.ok(table.includes('<a href="https://fixture.invalid/report-1" rel="noopener nofollow"><time datetime="2026-12-22">2026-12-22</time></a>'), table);
+        const company = s(congress.companySection([ok, after]));
+        assert.ok(company.includes('on <time datetime="2026-12-01">2026-12-01</time>'), company);
+        assert.ok(company.includes('· <a class="cg-date-note" href="https://fixture.invalid/report-2"'), company);
+        for (const out of [pane, table, company]) assert.ok(!out.includes('datetime="2028-02-23"'), 'an impossible trade day is no <time>');
     });
 
     await check('an insider row or signal with a day that is not real carries no <time> for it', async () => {
