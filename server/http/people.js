@@ -20,6 +20,8 @@ const { ApiError, asApiError } = require('./errors');
 const views = require('../render/people');
 const { symbolsOf } = require('../render/tickers');
 const { timeParam, asOfParam } = require('./as-of');
+const { nothing } = require('../domain/news-rights');
+const { explain } = require('./empty-reason');
 const { STYLES } = views;
 const { FEEDS, trail, profilePage } = require('../render/page-meta');
 const { elsewhere } = require('../render/elsewhere');
@@ -78,7 +80,7 @@ function createPeoplePages(ctx) {
         const here = urls.abs(canonical);
         // Asked for now, alongside the news and the page's own reads, so a slow Network adds no wait of its own.
         const elsewhereHtml = elsewhere(ctx, { q: p.name, decision, here }).catch(() => '');
-        if (ctx.news) p.news = await ctx.news.forPerson(p.id).catch(() => []);
+        if (ctx.news) { const n = await ctx.news.forPerson(p.id, 10, 'show').catch(() => nothing()); p.news = n.data; p.news_left_out = n.left_out; }
         pub(res);
         common.page(req, res, {
             title: `${p.name}: stocks, trades and holdings`, canonical: here, decision,
@@ -141,7 +143,7 @@ function createPeoplePages(ctx) {
         });
     });
     define(router, 'get', '/news', 'showNews', async (req, res) => {
-        const list = ctx.news ? await ctx.news.recent({ limit: 60 }) : [];
+        const { data: list, left_out: left } = ctx.news ? await ctx.news.recent({ limit: 60, use: 'show' }) : nothing();
         pub(res, 120);
         const decision = listing('/news');
         common.page(req, res, {
@@ -149,7 +151,7 @@ function createPeoplePages(ctx) {
             description: 'News about insiders and companies with fresh signals from SEC filings, as OpenVibe.Exchange search finds it.',
             feeds: FEEDS,
             jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: 'News' }], urls.abs, urls.abs('/news'))].filter(Boolean),
-            inlineStyles: [STYLES], body: views.newsPage({ list, known: await instruments.existing(symbolsOf(list.map((n) => n.subject))) }),
+            inlineStyles: [STYLES], body: views.newsPage({ list, left, known: await instruments.existing(symbolsOf(list.map((n) => n.subject))) }),
         });
     });
     define(router, 'get', '/signals.json', 'showSignalsJson', async (req, res) => {
@@ -191,7 +193,10 @@ function createPeopleApi(ctx) {
         res.json({ data: rows, next, next_before: rows.length ? sortDay(rows[rows.length - 1]) : null });
     }));
     define(router, 'get', '/news', 'listNews', async (req, res) => {
-        res.json({ data: ctx.news ? await ctx.news.recent({ limit: Math.min(200, Number(req.query.limit) || 50) }) : [] });
+        // Only what each site's terms let us pass on; a row with title and link only says why its text is null, and left_out counts the rest.
+        const out = ctx.news ? await ctx.news.recent({ limit: Math.min(200, Number(req.query.limit) || 50) }) : nothing();
+        if (!out.data.length && out.left_out.rows) explain(res, 'withheld', out.left_out.sources[0].why);
+        res.json(out);
     });
     define(router, 'get', '/signals', 'listSignals', refusing(async (req, res) => {
         const kinds = String(req.query.kind || '').split(',').filter((k) => KINDS.includes(k));

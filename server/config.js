@@ -209,6 +209,20 @@ function load(env = process.env) {
             checkMs: Math.min(Math.max(int(env.TRADE_CHANGES_CHECK_MS, 1000), 100), 5000),
             keepDays: Math.min(Math.max(int(env.TRADE_CHANGES_KEEP_DAYS, 90), 14), 365),
         },
+        // Day files (domain/archive.js; GET /api/v1/archive/…): one file per kind and finished UTC day, written under
+        // the service's data folder (systemd's STATE_DIRECTORY, or TRADE_ARCHIVE_DIR; an absolute path only, never
+        // ./data). Off unless TRADE_ARCHIVE=on, and off in a restore drill (TRADE_DRILL=1 or OV_DRILL=1) like the
+        // other jobs. It stops (and says so in the index) at maxBytes in all or below minFreeBytes left on the disk.
+        archive: (() => {
+            const dir = String(env.TRADE_ARCHIVE_DIR || (env.STATE_DIRECTORY ? `${String(env.STATE_DIRECTORY).split(':')[0]}/archive` : ''));
+            return {
+                enabled: env.TRADE_ARCHIVE === 'on' && env.TRADE_DRILL !== '1' && env.OV_DRILL !== '1',
+                dir: require('path').isAbsolute(dir) ? require('path').normalize(dir) : '',
+                intervalMs: Math.max(int(env.TRADE_ARCHIVE_INTERVAL_MS, 15 * 60_000), 60_000),
+                maxBytes: Math.max(int(env.TRADE_ARCHIVE_MAX_BYTES, 20 * 2 ** 30), 0),
+                minFreeBytes: Math.max(int(env.TRADE_ARCHIVE_MIN_FREE_BYTES, 2 ** 30), 0),
+            };
+        })(),
 
         // Dossiers (domain/dossiers.js; 12-05): every intervalMs up to perTick people and members of Congress with fresh
         // activity get an AI-written profile (OpenVibe.AI trade.summarize_person), at most perDay a day for the site.

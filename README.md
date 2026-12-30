@@ -261,6 +261,9 @@ Trade shows only what a source stated:
   second per process while anyone waits, at most `TRADE_CHANGES_WAITING` (500) waiting and
   `TRADE_CHANGES_WAITING_PER_ADDRESS` (4) from one address, past that an ordinary answer at once. With `wait` an answer
   is `no-store`; without it `public, max-age=5` with an ETag. The migration filled the last 14 days.
+  An 8-K's `items` are in its row when Trade had them at once; read from SEC later (migration `0030`), they come as
+  one new row of the filing, first seen when read, whose `corrects` names the earlier row, so `as_of` and the day file
+  of that day have them too. The same numbers again make no row.
 
 ### Routes (server-rendered, useful without JavaScript)
 
@@ -588,8 +591,8 @@ First install (done once; kept for a rebuild):
 Part of the [OpenVibe network](https://openvibe.network). Built in the open by [OpenVibers](https://github.com/OpenVibers).
 
 <!-- versions:start -->
-- openvibe-contracts: v0.517.0
-- openvibe-sdk: v0.262.0
-- openvibe-shared: v4.562.0
+- openvibe-contracts: v0.521.0
+- openvibe-sdk: v0.263.0
+- openvibe-shared: v4.578.0
 - openvibe-publishing: v1.18.0
 <!-- versions:end -->

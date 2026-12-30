@@ -590,7 +590,7 @@ function watchlistGate({ id, signedInAs = '', signInUrl = '/auth/login' }) {
 
 // ── Editor ───────────────────────────────────────────────────────────────────
 
-function editorHome({ instruments, pending, csrf, notice: n, kinds }) {
+function editorHome({ instruments, pending, undecided = [], csrf, notice: n, kinds }) {
     return html`<h1>Editor</h1>${notice(n)}
 <form method="post" action="/editor/instruments" class="card">${csrfField(csrf)}
   <h2>Add an instrument</h2>
@@ -605,7 +605,10 @@ function editorHome({ instruments, pending, csrf, notice: n, kinds }) {
 ${pending.length ? html`<ul>${pending.map((p) => html`<li><a href="/editor/i/${encodeURIComponent(p.symbol)}">${p.symbol}</a>: revision ${p.revision} (${p.label})</li>`)}</ul>` : html`<p class="empty">Nothing is waiting.</p>`}
 <h2>Instruments editors added</h2>
 ${instruments.length ? html`<ul>${instruments.map((i) => html`<li><a href="/editor/i/${encodeURIComponent(i.symbol)}">${i.symbol}</a> — ${i.name}</li>`)}</ul>` : html`<p class="empty">None yet.</p>`}
-<p class="muted">Every other instrument (the companies on SEC's list, the currencies the rates name) opens at <code>/editor/i/SYMBOL</code>.</p>`;
+<p class="muted">Every other instrument (the companies on SEC's list, the currencies the rates name) opens at <code>/editor/i/SYMBOL</code>.</p>
+<h2>News sites without a decision</h2>
+${undecided.length ? html`<p class="muted">Nobody has read their terms yet, so only the title and link of their news go out. Read them and add each site to openvibe-sdk/data-rights.</p>
+<ul>${undecided.map((s) => html`<li>${s.host || 'no site named'}: ${s.rows} ${s.rows === 1 ? 'story' : 'stories'}, the newest found ${when(s.last)}</li>`)}</ul>` : html`<p class="empty">None: every site news came from has a decision.</p>`}`;
 }
 
 async function editorInstrument({ instrument, aliases, revisions, documents, observations, csrf, notice: n, kinds, head }) {

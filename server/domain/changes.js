@@ -172,7 +172,7 @@ function createChanges({ store, config = {}, abs = (p) => p }) {
         });
     }
 
-    return { KINDS, page, head, hold, stop, purge, beginning, waiting: () => held.size };
+    return { KINDS, page, head, hold, stop, purge, beginning, row: dto, waiting: () => held.size };
 }
 
 module.exports = { createChanges, parseCursor, ChangesError, KINDS };
