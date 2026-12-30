@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The home opens faster on a phone: the eleven market sections under the hero are drawn when the reader comes near them
+  (openvibe-shared `ov-fold-first.js`, `docs/fold.md`). The HTML stays whole; nothing on the first screen is folded; a
+  link to a section opens it. 12-29, a local copy of openvibe.trade at 4x slower CPU: blocked 664 → 347 ms at 390 px,
+  768 → 444 ms at 1280 px. `server/render/home.js`, `server/render/layout.js`, `public/css/trade.css`.
+
 - Sign in with a passkey on Trade's own origin (WebAuthn Related Origin Requests). The signed-out account line offers
   "Use a passkey" only after `PublicKeyCredential.getClientCapabilities()` reports `relatedOrigins`; the browser
   ceremony is brokered by `POST /auth/passkey/options` and `/verify` (SDK 0.151.0) with Trade's OAuth client, and
