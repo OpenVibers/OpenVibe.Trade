@@ -53,7 +53,7 @@ const measure = `(() => [...document.querySelectorAll(${JSON.stringify(LISTS)})]
     a.scrollIntoView({ block: 'center' });
     const r = a.getBoundingClientRect();
     const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return { text: a.textContent.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height), hit: at === a || a.contains(at) };
+    return { filing: a.matches('.filing-symbol,.filing-main'), text: a.textContent.trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height), hit: at === a || a.contains(at) };
 }))()`;
 
 (async () => {
@@ -61,7 +61,7 @@ const measure = `(() => [...document.querySelectorAll(${JSON.stringify(LISTS)})]
     const base = `http://127.0.0.1:${server.address().port}/`;
     const browser = await h.launch({ tmpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'trade-home-taps-')) });
     try {
-        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844 });
+        const p = await h.openPage(browser, await browser.newContext(), { width: 390, height: 844, block: ['https://*'] });
         await p.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
         await p.goto(base, { maxMs: 6000 });
         await h.eventually(async () => assert.ok(await p.evaluate("matchMedia('(pointer: coarse)').matches"), 'a touch screen'));
@@ -75,12 +75,12 @@ const measure = `(() => [...document.querySelectorAll(${JSON.stringify(LISTS)})]
         const wide = await p.evaluate('document.documentElement.scrollWidth');
         assert.ok(wide <= 390, `nothing scrolls sideways at 390 px: ${wide}`);
 
-        const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800 });
+        const d = await h.openPage(browser, await browser.newContext(), { width: 1280, height: 800, block: ['https://*'] });
         await d.goto(base, { maxMs: 6000 });
         assert.strictEqual(await d.evaluate("matchMedia('(pointer: coarse)').matches"), false, 'a mouse');
         const rows = await d.evaluate(measure);
-        assert.ok(rows.length >= 7 && rows.every((l) => l.h < 44), `on a computer the rows keep their size: ${JSON.stringify(rows.map((l) => l.h))}`);
-        console.log(`home-list-taps: ${links.length} home list links are 44 x 44 px on a touch screen, unchanged on a computer: passed`);
+        assert.ok(rows.length >= 7 && rows.every((l) => l.filing ? l.h >= 44 : l.h < 44), `on a computer the rows keep their size: ${JSON.stringify(rows.map((l) => l.h))}`);
+        console.log(`home-list-taps: ${links.length} home list links are 44 x 44 px on a touch screen, unchanged ordinary desktop rows, filing rows remain 44px: passed`);
     } finally {
         await browser.close();
         server.close();

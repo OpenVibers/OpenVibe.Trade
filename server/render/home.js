@@ -12,7 +12,9 @@
 const { html, raw } = require('openvibe-publishing/ssr');
 const showcase = require('openvibe-shared/showcase');
 const glyphs = require('openvibe-shared/glyphs');
-const { when, staleBadge, grouped, clip, formLabel, filingLine, instrumentsTable } = require('./views');
+const kit = require('openvibe-shared/kit');
+const { filingClock, filingClockScript } = require('./filing-clock');
+const { when, staleBadge, grouped, clip, formLabel, instrumentsTable } = require('./views');
 const { pickBlock, foldBlock } = require('./short');
 const { hasPage } = require('./tickers');
 
@@ -111,12 +113,23 @@ function filingGroups(rows, limit = 8) {
     }
     return [...groups.values()].slice(0, limit);
 }
+function filingTime(value) {
+    const t = filingClock(value);
+    return t ? html`<time class="filing-clock" datetime="${t.iso}" title="${t.title}">${t.text}</time>` : html`<span class="muted">Time not stated</span>`;
+}
+function filingTarget(r, urls) { return r.document.url || `${urls.path.instrument(r.instrument)}#${r.document.id}`; }
+function filingMember(r, urls) {
+    const d = r.document;
+    return html`<li><span class="badge">${d.form_type || 'Document'}</span> ${filingTime(d.published_at ?? d.first_seen_at ?? d.retrieved_at)} <a href="${filingTarget(r, urls)}" rel="noopener nofollow">${d.url ? 'SEC filing' : 'Filing'}</a> <small class="muted">${(d.cik || r.instrument.cik) ? html`CIK ${d.cik || r.instrument.cik} · ` : ''}retrieved ${when(d.retrieved_at)}</small></li>`;
+}
 function homeFilingLine(g, urls) {
-    if (g.rows.length === 1) return filingLine(g.rows[0], urls);
     const forms = new Map();
     for (const r of g.rows) { const f = r.document.form_type || 'Document'; forms.set(f, (forms.get(f) || 0) + 1); }
-    const first = g.rows[0];
-    return html`<li class="filing-group"><details><summary><strong>${first.instrument.symbol}</strong> ${first.instrument.name || ''} <span class="filing-forms">${[...forms].map(([f,n]) => html`<span class="badge">${f} × ${n}</span>`)} </span><span class="muted">newest ${when(g.newest)}</span></summary><ul class="docs filing-members">${g.rows.map(r=>filingLine(r,urls))}</ul></details></li>`;
+    const first = g.rows[0], group = g.rows.length > 1;
+    const symbol = html`<a class="filing-symbol" href="${urls.path.instrument(first.instrument)}"><strong>${first.instrument.symbol}</strong></a>`;
+    const words = html`<span class="filing-name" title="${first.instrument.name || ''}">${first.instrument.name || ''}</span><span class="filing-forms">${[...forms].map(([f,n]) => html`<span class="badge">${f}${n > 1 ? ` × ${n}` : ''}</span>`)}</span><span class="filing-time">${filingTime(g.newest)}</span>${group ? raw(kit.icon('chevron', { size: 16, cls: 'filing-chevron' })) : ''}`;
+    return group ? html`<li class="filing-group"><details><summary class="filing-row">${symbol}<span class="filing-main">${words}</span></summary><ul class="docs filing-members">${g.rows.map(r=>filingMember(r,urls))}</ul></details></li>`
+        : html`<li class="filing-row">${symbol}<a class="filing-main" href="${filingTarget(first, urls)}" rel="noopener nofollow">${words}</a></li>`;
 }
 
 /** This week's filings by form: chips with the plain name, the code and the count, each to /filings?form=. */
@@ -164,7 +177,7 @@ function homePanes(d, urls, known = null) {
         { id: 'rates', label: 'Euro rates', html: section({ id: 'rates', title: 'Euro reference rates', lede: 'What one euro was worth in each currency on the latest rate date, as each source stated it. A change compares the two newest rates of the same source.', body: ratesTable(d.rates, urls) }) },
         { id: 'reports', label: 'Reports', html: section({ id: 'reports', title: 'New annual and quarterly reports', lede: 'The latest 10-K and 10-Q filings, with the period figures read from them on each company\'s page.', more: { href: '/filings?form=10-Q', label: 'All quarterly reports' }, body: reportCards(d.reports, urls) }) },
         { id: 'forms', label: 'By form', html: section({ id: 'forms', title: 'Filed in the last 7 days', lede: 'Filings by form type, the most first.', more: { href: '/filings', label: 'Every filing' }, body: formChips(d.forms) }) },
-        { id: 'recent', label: 'Filings', html: section({ id: 'recent', title: 'Newest filings', lede: 'As they arrive from the SEC, grouped by company and UTC day. Open a group for each filing\'s publication and retrieval times.', more: { href: '/filings', label: 'More filings' }, body: d.recent.length ? html`<ul class="docs">${filingGroups(d.recent).map((g) => homeFilingLine(g, urls))}</ul>` : '' }) },
+        { id: 'recent', label: 'Filings', html: section({ id: 'recent', title: 'Newest filings', lede: 'As they arrive from the SEC.', more: { href: '/filings', label: 'More filings' }, body: d.recent.length ? html`<ul class="docs">${filingGroups(d.recent).map((g) => homeFilingLine(g, urls))}</ul>${raw(filingClockScript())}` : '' }) },
         { id: 'movers', label: 'Companies', html: section({ id: 'movers', title: 'Companies with something new', lede: 'The newest filing or figure first.', more: { href: '/instruments', label: `All ${count(s.instruments)} companies and currencies` }, body: d.movers.instruments.length ? instrumentsTable({ instruments: d.movers.instruments, latest: d.movers.latest, latestDocs: d.movers.latestDocs, urls }) : '' }) },
     ].filter((p) => p.html);
 }

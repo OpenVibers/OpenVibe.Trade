@@ -16,7 +16,7 @@ const body=String(home.homePage(data,urls));
 assert.match(body,/trade date filed as 2028-02-23, after the report/);assert.match(body,/trade date filed as 2026-12-30, in the future/);assert.match(body,/traded 2026-12-01/);
 const doc=parseHTML(body).document;
 assert.equal(doc.querySelectorAll('#recent > section > ul.docs > li').length,2, 'interleaved AA and BB appear as two lines');
-assert.match(doc.querySelector('#recent .filing-group summary').textContent,/4 × 2.*4\/A × 1/s);
+assert.match(doc.querySelector('#recent .filing-group summary').textContent,/4 × 2.*4\/A/s);
 assert.equal(doc.querySelectorAll('#recent .filing-members li').length,3);
 assert.equal(doc.querySelector('#congress a.cg-date-note').getAttribute('href'),'https://fixture.invalid/report-1');
 const person=String(congress.memberPage({d:{member:trades[0].member,trades,by_ticker:[],filings:[]}}));
