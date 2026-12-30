@@ -40,8 +40,6 @@ tr.is-stale td, tr.is-stale th { background: rgba(245, 158, 11, .07); }
 .filing-row::-webkit-details-marker { display: none; }
 summary.filing-row { cursor: pointer; }
 .filing-symbol { grid-area: 1 / 1; z-index: 1; align-self: start; display: flex; align-items: center; min-width: 44px; min-height: 44px; }
-/* A short symbol (C, BB) starts at the row's edge like a long one. 0,2,0 so it also wins over the touch rule
-   `.docs li > a { justify-content: center }` (0,1,2) below, which a single row's symbol matches. */
 .filing-row > .filing-symbol { justify-content: flex-start; }
 .filing-row > .filing-main { display: grid; justify-content: normal; grid-area: 1 / 1 / 2 / -1; grid-template-columns: subgrid; min-height: 44px; color: inherit; text-decoration: none; }
 .filing-name { grid-column: 2; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
