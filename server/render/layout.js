@@ -28,11 +28,11 @@ const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 
 // The home draws its market sections when the reader comes near them (openvibe-shared ov-fold-first.js, docs/fold.md;
 // the blocks are in render/home.js). 12-29, openvibe.trade at 390 px with the processor 4x slower: those 11 sections,
-// a screen and more below the hero, cost 227 of the 594 ms the page blocked in its first 8 s. The line is in every
-// page's head, so Boost still swaps between the home and the rest (it swaps only pages with the same scripts); a page
-// with no block ends the fold at once. A swap brings a fresh <main> the fold does not watch: it opens all of it.
-const FOLD_HEAD = `<script src="${require('openvibe-shared/serve').url('ov-fold-first.js')}"></script>
-<script>document.addEventListener('ov:boost:load',function(){if(window.OVFold)OVFold.openAll()});</script>`;
+// a screen and more below the hero, cost 227 of the 594 ms the page blocked in its first 8 s. The head line itself comes
+// from openvibe-shared shell.page on every page (Shared 4.583.0, after the site's stylesheets), so Boost still swaps between
+// the home and the rest (it swaps only pages with the same scripts); a second copy here would load it twice. A page with no
+// block ends the fold at once. A swap brings a fresh <main> the fold does not watch: it opens all of it.
+const FOLD_HEAD = `<script>document.addEventListener('ov:boost:load',function(){if(window.OVFold)OVFold.openAll()});</script>`;
 
 const hashes = new Map();
 function assetVersion(rel) {

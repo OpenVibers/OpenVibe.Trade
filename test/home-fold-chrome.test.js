@@ -79,6 +79,7 @@ const frames = (n) => `new Promise((r) => { let i = 0; const f = () => (++i >= $
     // in the hero, and every section's words and links there for search engines, readers without scripts and Ctrl+F.
     const headEnd = html.indexOf('</head>');
     assert.ok(html.indexOf(line) > html.indexOf('/css/trade.css') && html.indexOf(line) < headEnd, 'the head line comes after trade.css, in <head>, not deferred');
+    assert.equal(html.split(line).length - 1, 1, 'the head line is in the page once');
     assert.equal((html.match(/data-ov-fold-root=/g) || []).length, 1, 'one fold root');
     assert.match(html, /<div data-ov-fold-root="\/">(<link [^>]*>)?<div class="pick" id="pick-data">/, 'the root is the market sections, for / only');
     for (const name of BLOCKS) assert.equal((html.match(new RegExp(`<section class="tr-sec" data-ov-fold="${name}"`, 'g')) || []).length, 1, `${name} is a block once`);
@@ -88,7 +89,7 @@ const frames = (n) => `new Promise((r) => { let i = 0; const f = () => (++i >= $
         assert.ok(html.includes(words), `"${words}" is in the HTML`);
     // Every other page has the same scripts (Boost swaps only between those) and no block: it folds nothing.
     const other = pageOf('/markets', '<h1>Markets</h1><section class="tr-sec"><p>x</p></section>');
-    assert.ok(other.includes(line) && !/data-ov-fold/.test(other.replace(line, '')), 'another page has the head line and no block');
+    assert.ok(other.split(line).length - 1 === 1 && !/data-ov-fold/.test(other.replace(line, '')), 'another page has the head line once and no block');
 
     if (process.env.OV_SKIP_BROWSER === '1' || !h.findChrome()) {
         if (process.env.OV_REQUIRE_BROWSER === '1') throw new Error('home-fold-chrome requires Chrome');
