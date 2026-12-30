@@ -116,7 +116,7 @@ function homeFilingLine(g, urls) {
     const forms = new Map();
     for (const r of g.rows) { const f = r.document.form_type || 'Document'; forms.set(f, (forms.get(f) || 0) + 1); }
     const first = g.rows[0];
-    return html`<li class="filing-group"><details><summary><strong>${first.instrument.symbol}</strong> ${first.instrument.name || ''} <span class="filing-forms">${[...forms].map(([f,n]) => html`<span class="badge">${f} × ${n}</span>`)} </span><span class="muted filing-newest">newest ${when(g.newest)}</span></summary><ul class="docs filing-members">${g.rows.map(r=>filingLine(r,urls))}</ul></details></li>`;
+    return html`<li class="filing-group"><details><summary><strong>${first.instrument.symbol}</strong> ${first.instrument.name || ''} <span class="filing-forms">${[...forms].map(([f,n]) => html`<span class="badge">${f} × ${n}</span>`)} </span><span class="muted">newest ${when(g.newest)}</span></summary><ul class="docs filing-members">${g.rows.map(r=>filingLine(r,urls))}</ul></details></li>`;
 }
 
 /** This week's filings by form: chips with the plain name, the code and the count, each to /filings?form=. */
