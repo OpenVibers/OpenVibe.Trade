@@ -57,7 +57,7 @@ function stocksTable(list) {
 <tbody>${list.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol}</small></td>
 <td class="num" data-label="Close">${money(x.price)}</td><td class="num" data-label="Day">${change(x.change_24h_pct)}</td><td class="num" data-label="7 d">${change(x.change_7d_pct)}</td><td class="num" data-label="Traded">${money(x.volume_24h, { cents: false })}</td></tr>`)}</tbody></table></div>`;
 }
-const stockWords = (s) => (s && s.on ? (s.newest ? `Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${s.newest}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
+const stockWords = (s) => (s && s.on ? (s.newest ? html`Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${day(s.newest)}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
 
 function stocksPage({ list, gainers, losers, stocks }) {
     // Without a source whose terms let us show its closes: TradingView's own list, and what Trade knows itself about the companies.

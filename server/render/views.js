@@ -124,11 +124,12 @@ function freshnessExplanation(o) {
             ? `Current: inside its ${age} maximum age and the source freshness window.`
             : 'Current: no maximum age is set for this value, so the source freshness window decides.';
     }
-    const since = f.stale_since ? ` since ${fullWhen(f.stale_since)}` : '';
-    if (f.reason === 'value_older_than_max_age' && age) return `Stale${since}: the value is older than its ${age} maximum age.`;
-    if (f.reason === 'source_stale') return `Stale${since}: the source is behind its own freshness window.`;
+    // The day it went stale is a <time> a program can read, like every other date on the page.
+    const since = f.stale_since ? html` since ${timeTag(f.stale_since, fullWhen(f.stale_since))}` : '';
+    if (f.reason === 'value_older_than_max_age' && age) return html`Stale${since}: the value is older than its ${age} maximum age.`;
+    if (f.reason === 'source_stale') return html`Stale${since}: the source is behind its own freshness window.`;
     if (f.reason === 'source_unknown') return 'Stale: the source has not reported its freshness.';
-    return `Stale${since}: the source is stale.`;
+    return html`Stale${since}: the source is stale.`;
 }
 
 function csrfField(token) { return html`<input type="hidden" name="_csrf" value="${token}">`; }
@@ -275,7 +276,7 @@ function observationsList(instrument, observations, sourceNames = new Map()) {
         const row = html`<li id="${o.id}" class="obs-item${o.freshness.stale ? ' is-stale' : ''}">
 <div class="obs-name">${labelOf(o.metric)}${o.period ? html` <span class="obs-period">(${withDate(o.period)})</span>` : ''}</div>
 <div class="obs-value-row"><div class="obs-value"><data value="${o.value}">${grouped(o.value)}</data> <small>${o.unit}${o.currency && o.currency !== o.unit ? ` ${o.currency}` : ''}</small></div>
-<span class="ovk-badge ovk-badge--${o.freshness.stale ? 'warn' : 'ok'}" title="${freshnessTitle(o)}">${o.freshness.stale ? `stale${o.freshness.stale_since ? html` since ${shortWhen(o.freshness.stale_since)}` : ''}` : 'current'}</span></div>
+<span class="ovk-badge ovk-badge--${o.freshness.stale ? 'warn' : 'ok'}" title="${freshnessTitle(o)}">${o.freshness.stale ? html`stale${o.freshness.stale_since ? html` since ${timeTag(o.freshness.stale_since, shortWhen(o.freshness.stale_since))}` : ''}` : 'current'}</span></div>
 ${price ? html`<div class="obs-note">Not a live quote</div>` : ''}
 <p class="obs-line">Observed ${timeTag(o.observed_at, shortWhen(o.observed_at))} · ${o.source.url ? html`<a href="${o.source.url}" rel="nofollow noopener">${sourceName} ${raw(glyphs.svg('open', { size: 14 }))}</a>` : html`${sourceName}`}</p>
 <details class="obs-details"><summary>Source details</summary>

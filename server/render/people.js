@@ -44,7 +44,7 @@ function signalWords(s, known = null) {
     const d = s.data || {};
     if (s.kind === 'big_sale') return html`${who} sold ${usd(s.value_usd)} of ${sym} in one trade${d.plan_10b5_1 ? ' (a planned sale, 10b5-1)' : ''}`;
     if (s.kind === 'stake_sold') return html`${who} sold ${pct(d.share)} of their ${sym} shares in ${d.days} days (${usd(s.value_usd)})`;
-    if (s.kind === 'first_sale') return html`${who} sold ${sym} for the first time ${d.previous_sale ? html`since ${d.previous_sale}` : html`in at least ${d.years} years`}`;
+    if (s.kind === 'first_sale') return html`${who} sold ${sym} for the first time ${d.previous_sale ? html`since ${day(d.previous_sale)}` : html`in at least ${d.years} years`}`;
     if (s.kind === 'cluster_selling') return html`${(d.people || []).length} insiders sold ${sym} within ${d.days} days: ${raw((d.people || []).slice(0, 6).map((p) => html`<a href="${personHref({ cik: p.id.slice(4), slug: '' })}">${p.name}</a>`.toString()).join(', '))}`;
     if (s.kind === 'own_money_buy') return html`${who} bought ${usd(s.value_usd)} of ${sym} with their own money`;
     return html`${s.kind}`;
@@ -53,7 +53,7 @@ const SIGNAL_TONE = { big_sale: 'is-sell', stake_sold: 'is-sell', first_sale: 'i
 
 function signalList(list, known = null) {
     if (!list.length) return html`<p class="empty">No signals yet.</p>`;
-    return html`<ul class="pp-signals">${list.map((s) => html`<li class="${SIGNAL_TONE[s.kind] || ''}"><time datetime="${s.on}">${s.on}</time> <span>${signalWords(s, known)}</span></li>`)}</ul>`;
+    return html`<ul class="pp-signals">${list.map((s) => html`<li class="${SIGNAL_TONE[s.kind] || ''}">${day(s.on)} <span>${signalWords(s, known)}</span></li>`)}</ul>`;
 }
 
 function rowsTable(rows, { who = true, known = null } = {}) {
@@ -61,7 +61,7 @@ function rowsTable(rows, { who = true, known = null } = {}) {
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Insider transactions"><table class="pp-table">
 <thead><tr><th scope="col">Date</th>${who ? html`<th scope="col">Who</th>` : ''}<th scope="col">Company</th><th scope="col">What</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Held after</th><th scope="col">Filing</th></tr></thead>
 <tbody>${rows.map((r) => html`<tr class="${r.code === 'S' ? 'is-sell' : r.code === 'P' ? 'is-buy' : ''}">
-<td data-label="Date"><time datetime="${r.date || ''}">${r.date || '–'}</time>${r.date_suspect ? html` <small>Later than its filing on ${day(r.filed)}: likely a typo, listed by the filing date.</small>` : ''}</td>
+<td data-label="Date">${day(r.date)}${r.date_suspect ? html` <small>Later than its filing on ${day(r.filed)}: likely a typo, listed by the filing date.</small>` : ''}</td>
 ${who ? html`<td data-label="Who">${r.person ? html`<a href="${personHref(r.person)}">${r.person.name}</a>` : '–'}</td>` : ''}
 <td data-label="Company">${company(r.symbol, null, known)}</td>
 <td data-label="What">${r.what || r.code || '–'}${r.derivative ? html` <small>(${r.security || 'derivative'})</small>` : ''}${r.plan_10b5_1 ? html` <small title="Made under a 10b5-1 trading plan set up in advance">plan</small>` : ''}${r.direct === 'I' ? html` <small title="${r.nature || 'Held indirectly'}">indirect</small>` : ''}</td>
@@ -149,7 +149,7 @@ ${AS_OF}`;
 function newsList(list, { who = false, known = null, left = 0 } = {}) {
     const held = left ? html`<p class="muted">${left} more not shown: ${left === 1 ? 'its site does' : 'their sites do'} not allow it.</p>` : '';
     if (!list.length) return html`<p class="empty">No news found yet.</p>${held}`;
-    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? ` · ${n.published}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>${held}`;
+    return html`<ul class="pp-news">${list.map((n) => html`<li><a href="${n.url}" rel="noopener nofollow ugc">${n.title}</a> <small>${n.source || ''}${n.published ? html` · ${day(n.published)}` : ''}${who && n.subject.name ? html` · about <a href="${n.subject.kind === 'congress' ? `/congress/${encodeURIComponent(n.subject.key)}-${n.subject.slug || 'member'}` : personHref({ cik: n.subject.key.slice(4), slug: n.subject.slug })}">${n.subject.name}</a>` : ''}${who && n.subject.kind === 'issuer' && hasPage(known, n.subject.symbol) ? html` · about <a href="/i/${encodeURIComponent(n.subject.symbol)}">${n.subject.symbol}</a>` : ''}</small>${n.snippet ? html`<p>${n.snippet}</p>` : ''}</li>`)}</ul>${held}`;
 }
 
 function newsPage({ list, left = { rows: 0 }, known = null }) {

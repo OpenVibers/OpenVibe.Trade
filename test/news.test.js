@@ -52,7 +52,7 @@ const filing = (acc, owner, issuer, rows, { title = 'CEO' } = {}) => ({
     await check('the pages: a person\'s news, a company\'s, and /news; only https links, each once', async () => {
         const p = await t.get('/p/1111111-anthony-e-stark');
         assert.match(p.text, /<h2 id="pp-news">In the news<\/h2>/);
-        assert.match(p.text, /<a href="https:\/\/news\.example\.com\/Tony-Stark-sells" rel="noopener nofollow ugc">Tony Stark sells shares as Acme rockets rally<\/a> <small>news\.example\.com · 2026-09-21/);
+        assert.match(p.text, /<a href="https:\/\/news\.example\.com\/Tony-Stark-sells" rel="noopener nofollow ugc">Tony Stark sells shares as Acme rockets rally<\/a> <small>news\.example\.com · <time datetime="2026-09-21">2026-09-21<\/time>/);
         assert.ok(!/plain\.example\.com/.test(p.text));
         const i = await t.get('/i/ACME');
         assert.match(i.text, /<h3>In the news<\/h3>/);
