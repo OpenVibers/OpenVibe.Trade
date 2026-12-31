@@ -139,7 +139,6 @@ const STYLES = `${tradingview.STYLES}.mk-two{display:grid;grid-template-columns:
 .mk-chart{margin:.6rem 0}.mk-chart svg{width:100%;height:10rem;display:block;border-radius:.6rem;background:color-mix(in srgb,currentColor 4%,transparent)}.mk-chart figcaption{font-size:.85rem;color:var(--muted,#6b7280)}
 .mk-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem}.mk-facts dt{color:var(--muted,#6b7280)}.mk-facts dd{margin:0;font-variant-numeric:tabular-nums}
 .mk-table td:nth-child(2) small{color:var(--muted,#6b7280)}
-@media (max-width:40rem){.mk-name{min-width:0;overflow-wrap:anywhere}.mk-name .ov-view-count{display:flex;justify-content:flex-end;margin:2px 0 0;font-size:.8rem;color:var(--text-muted,var(--muted))}.mk-name .ov-view-count::before{content:none}}
 `;
 
 module.exports = { creditLine, marketsPage, cryptoPage, stocksPage, priceSection, chart, money, STYLES };
