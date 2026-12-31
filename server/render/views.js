@@ -25,7 +25,17 @@ const kit = require('openvibe-shared/kit');
 const glyphs = require('openvibe-shared/glyphs');
 const { withDate } = require('./dates');
 
-const ISO = (v) => (v == null ? null : (typeof v === 'number' ? new Date(v).toISOString() : String(v)));
+/**
+ * `v` as an ISO string, or null when there is none. A number Date cannot hold (NaN, or one beyond its range: a
+ * document row's published_at is whatever epoch milliseconds its source item stated) is no time at all, so it is
+ * null and the page says so, instead of throwing out of every page that prints a time.
+ */
+const ISO = (v) => {
+    if (v == null) return null;
+    if (typeof v !== 'number') return String(v);
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
 
 /**
  * A moment the reader's own zone can say: Shared's theme loader rewrites <time data-ov-time> in the reader's zone and

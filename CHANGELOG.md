@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A page that prints a time no longer breaks when a row's time is a number no Date can hold (NaN, or beyond ±8.64e15 ms): the page
+  says the time is not stated, as it already did for a time it could not read. A document's `published_at` is whatever epoch
+  milliseconds its source item stated and nothing bounds it (an observation's is refused when it is in the future), so one
+  such row threw out of every page that printed a time. `server/render/views.js`, `test/views-survive-a-time-number-no-date-can-hold.test.js`.
+
 - The home opens faster on a phone: the eleven market sections under the hero are drawn when the reader comes near them
   (openvibe-shared `ov-fold-first.js`, `docs/fold.md`). The HTML stays whole; nothing on the first screen is folded; a
   link to a section opens it. 12-29, a local copy of openvibe.trade at 4x slower CPU: blocked 664 → 347 ms at 390 px,
