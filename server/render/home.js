@@ -15,7 +15,7 @@ const showcase = require('openvibe-shared/showcase');
 const glyphs = require('openvibe-shared/glyphs');
 const kit = require('openvibe-shared/kit');
 const { filingClock, filingClockScript } = require('./filing-clock');
-const { when, staleBadge, grouped, clip, formLabel, instrumentsTable } = require('./views');
+const { when, staleBadge, grouped, clip, formLabel, instrumentsTable, viewAttr, viewCount } = require('./views');
 const { pickBlock, foldBlock } = require('./short');
 const { hasPage } = require('./tickers');
 
@@ -81,11 +81,13 @@ function ratesTable(rates, urls) {
 function rateCard(r, urls) {
     const c = change(r.latest, r.previous);
     const day = (v) => html`<time datetime="${new Date(v).toISOString()}">${new Date(v).toISOString().slice(0, 10)}</time>`;
-    return html`<li class="tr-rate">
+    // The rate producer already contains the id and lists only active currencies.
+    const instrument = { id: r.latest.instrument_id, status: 'active' };
+    return html`<li class="tr-rate"${viewAttr(instrument)}>
 <p class="tr-rate-top"><a href="${urls.path.instrument({ symbol: r.symbol })}"><strong>${r.symbol}</strong></a> <span class="muted">${r.name}</span></p>
 <p class="tr-rate-value"><data value="${r.latest.value}">${grouped(r.latest.value)}</data> <span class="muted">per euro</span></p>
 <p class="tr-small">${c ? html`<span class="${c.pct > 0 ? 'tr-up' : c.pct < 0 ? 'tr-down' : ''}">${c.text}</span> <span class="muted">since ${day(r.previous.observed_at)}</span>` : html`<span class="muted">no earlier rate</span>`}</p>
-<p class="muted tr-small">Rate of ${day(r.latest.observed_at)} · ${SOURCE_NAME[r.latest.source_key] || r.latest.source_key}${r.dto && r.dto.freshness && r.dto.freshness.stale ? html` ${staleBadge(r.dto.freshness)}` : ''}</p>
+<p class="muted tr-small">Rate of ${day(r.latest.observed_at)} · ${SOURCE_NAME[r.latest.source_key] || r.latest.source_key}${r.dto && r.dto.freshness && r.dto.freshness.stale ? html` ${staleBadge(r.dto.freshness)}` : ''}${viewCount(instrument, 'tr-rate-views')}</p>
 </li>`;
 }
 

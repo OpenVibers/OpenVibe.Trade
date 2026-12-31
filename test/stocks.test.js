@@ -105,7 +105,8 @@ const quiet = { log() {}, warn() {}, error() {} };
         assert.match(page.text, /Stock prices are each trading day's close from Massive, read after the market shuts; the newest is <time datetime="2026-12-07">2026-12-07<\/time>\./);
         assert.match(page.text, /<h2 id="st-up">Up the most<\/h2>/);
         assert.ok(!/<h2 id="st-up">[\s\S]*Tiny Corp\.[\s\S]*<h2 id="st-down">/.test(page.text), 'a thin stock\'s jump is not a mover');
-        assert.match(page.text, /<a href="\/i\/AAPL">Apple Inc\.<\/a> <small>AAPL<\/small><\/td>\n<td class="num" data-label="Close">\$220\.00<\/td>/);
+        // The name, symbol and the row's view-count place sit together (the row names its instrument; #686).
+        assert.match(page.text, /<tr data-ov-view="[^"]+"><td data-label="Company"><span class="mk-name"><a href="\/i\/AAPL">Apple Inc\.<\/a> <small>AAPL<\/small><span class="mk-views" data-ov-view-count><\/span><\/span><\/td>\n<td class="num" data-label="Close">\$220\.00<\/td>/);
         const markets = await t.get('/markets');
         assert.match(markets.text, /<h2 id="mk-stocks">Stocks, the most traded<\/h2>/);
         const co = await t.get('/i/AAPL');
