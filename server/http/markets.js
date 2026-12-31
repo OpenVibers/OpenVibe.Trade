@@ -26,8 +26,8 @@ function createMarketsPages(ctx) {
     const router = express.Router();
     const listing = (path) => seo.evaluate({ state: 'published', visibility: 'public', canonicalUrl: urls.abs(path), wordCount: 200 }, { policy: { minWords: 0 } });
     define(router, 'get', '/markets', 'showMarkets', async (req, res) => {
-        const [crypto, metals, movers, stats, equities, stocks] = await Promise.all([markets.list({ kind: 'crypto', limit: 100 }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats(),
-            markets.list({ kind: 'equity', limit: 10 }), ctx.stocks ? ctx.stocks.stats() : null]);
+        const [crypto, metals, movers, stats, equities, stocks] = await Promise.all([markets.list({ kind: 'crypto', limit: 100, withInstrumentId: true }), markets.list({ kind: 'commodity' }), ctx.people ? ctx.people.movers({ side: 'S', limit: 5 }) : [], markets.stats(),
+            markets.list({ kind: 'equity', limit: 10, withInstrumentId: true }), ctx.stocks ? ctx.stocks.stats() : null]);
         res.set('Cache-Control', 'public, max-age=60');
         const decision = listing('/markets');
         common.page(req, res, {
@@ -38,8 +38,8 @@ function createMarketsPages(ctx) {
         });
     });
     define(router, 'get', '/stocks', 'showStocks', async (req, res) => {
-        const [list, gainers, losers, stocks] = await Promise.all([markets.list({ kind: 'equity', limit: 100 }), markets.list({ kind: 'equity', sort: 'gainers', limit: 15 }),
-            markets.list({ kind: 'equity', sort: 'losers', limit: 15 }), ctx.stocks ? ctx.stocks.stats() : null]);
+        const [list, gainers, losers, stocks] = await Promise.all([markets.list({ kind: 'equity', limit: 100, withInstrumentId: true }), markets.list({ kind: 'equity', sort: 'gainers', limit: 15, withInstrumentId: true }),
+            markets.list({ kind: 'equity', sort: 'losers', limit: 15, withInstrumentId: true }), ctx.stocks ? ctx.stocks.stats() : null]);
         res.set('Cache-Control', 'public, max-age=300');
         const decision = listing('/stocks');
         common.page(req, res, {
@@ -50,7 +50,7 @@ function createMarketsPages(ctx) {
         });
     });
     define(router, 'get', '/crypto', 'showCrypto', async (req, res) => {
-        const list = await markets.list({ kind: 'crypto', limit: 250 });
+        const list = await markets.list({ kind: 'crypto', limit: 250, withInstrumentId: true });
         res.set('Cache-Control', 'public, max-age=60');
         const decision = listing('/crypto');
         common.page(req, res, {

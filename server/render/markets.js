@@ -7,6 +7,7 @@ const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const rights = require('openvibe-sdk/data-rights');
 const tradingview = require('./tradingview');
 const { day } = require('./dates');
+const { viewAttr, viewCount } = require('./views');
 
 /** The words and link a source wants beside its data (openvibe-sdk/data-rights). */
 const creditLine = (id) => { const c = rights.credit(id); return c ? html`<a href="${c.href}" rel="noopener">${c.text}</a>` : ''; };
@@ -43,10 +44,12 @@ function rangeTabs(base, range) {
     return html`<ul class="tr-chips" aria-label="Range">${['1d', '7d', '30d', '1y'].map((r) => html`<li>${r === range ? html`<span aria-current="true">${r}</span>` : html`<a href="${base}?range=${r}">${r}</a>`}</li>`)}</ul>`;
 }
 
+// The page-only list rows are active instruments. A missing id remains an ordinary uncounted row.
+const instrumentOf = (x) => ({ id: x.instrument_id, status: 'active' });
 function quotesTable(list) {
     if (!list.length) return html`<p class="empty">No prices read yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Prices"><table class="pp-table mk-table"><thead><tr><th scope="col" class="num">#</th><th scope="col">Name</th><th scope="col" class="num">Price</th><th scope="col" class="num">24 h</th><th scope="col" class="num">7 d</th><th scope="col" class="num">Market cap</th><th scope="col" class="num">Volume 24 h</th></tr></thead>
-<tbody>${list.map((x) => html`<tr><td class="num" data-label="#">${x.rank || '–'}</td><td data-label="Name"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol.replace(/-USD$/, '')}</small></td>
+<tbody>${list.map((x) => html`<tr${viewAttr(instrumentOf(x))}><td class="num" data-label="#">${x.rank || '–'}</td><td data-label="Name"><span class="mk-name"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol.replace(/-USD$/, '')}</small>${viewCount(instrumentOf(x), 'mk-views')}</span></td>
 <td class="num" data-label="Price">${money(x.price)}</td><td class="num" data-label="24 h">${change(x.change_24h_pct)}</td><td class="num" data-label="7 d">${change(x.change_7d_pct)}</td><td class="num" data-label="Market cap">${money(x.market_cap)}</td><td class="num" data-label="Volume 24 h">${money(x.volume_24h)}</td></tr>`)}</tbody></table></div>`;
 }
 
@@ -54,7 +57,7 @@ function quotesTable(list) {
 function stocksTable(list) {
     if (!list.length) return html`<p class="empty">No stock prices read yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Stocks"><table class="pp-table mk-table"><thead><tr><th scope="col">Company</th><th scope="col" class="num">Close</th><th scope="col" class="num">Day</th><th scope="col" class="num">7 d</th><th scope="col" class="num">Traded</th></tr></thead>
-<tbody>${list.map((x) => html`<tr><td data-label="Company"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol}</small></td>
+<tbody>${list.map((x) => html`<tr${viewAttr(instrumentOf(x))}><td data-label="Company"><span class="mk-name"><a href="/i/${encodeURIComponent(x.symbol)}">${x.name}</a> <small>${x.symbol}</small>${viewCount(instrumentOf(x), 'mk-views')}</span></td>
 <td class="num" data-label="Close">${money(x.price)}</td><td class="num" data-label="Day">${change(x.change_24h_pct)}</td><td class="num" data-label="7 d">${change(x.change_7d_pct)}</td><td class="num" data-label="Traded">${money(x.volume_24h, { cents: false })}</td></tr>`)}</tbody></table></div>`;
 }
 const stockWords = (s) => (s && s.on ? (s.newest ? html`Stock prices are each trading day's close from ${s.source}, read after the market shuts; the newest is ${day(s.newest)}.` : `Stock prices come from ${s.source} at each day's close; the first day is being read.`) : '');
@@ -136,6 +139,7 @@ const STYLES = `${tradingview.STYLES}.mk-two{display:grid;grid-template-columns:
 .mk-chart{margin:.6rem 0}.mk-chart svg{width:100%;height:10rem;display:block;border-radius:.6rem;background:color-mix(in srgb,currentColor 4%,transparent)}.mk-chart figcaption{font-size:.85rem;color:var(--muted,#6b7280)}
 .mk-facts{display:grid;grid-template-columns:max-content 1fr;gap:.3rem 1rem}.mk-facts dt{color:var(--muted,#6b7280)}.mk-facts dd{margin:0;font-variant-numeric:tabular-nums}
 .mk-table td:nth-child(2) small{color:var(--muted,#6b7280)}
+@media (max-width:40rem){.mk-name{min-width:0;overflow-wrap:anywhere}.mk-name .ov-view-count{display:flex;justify-content:flex-end;margin:2px 0 0;font-size:.8rem;color:var(--text-muted,var(--muted))}.mk-name .ov-view-count::before{content:none}}
 `;
 
 module.exports = { creditLine, marketsPage, cryptoPage, stocksPage, priceSection, chart, money, STYLES };

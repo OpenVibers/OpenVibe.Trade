@@ -121,14 +121,15 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
         as_of: new Date(Number(r.as_of)).toISOString(), retrieved_at: new Date(Number(r.retrieved_at)).toISOString(),
     });
     /** The quotes of a kind: coins by rank, stocks by the dollars traded on their last day (sort: gainers, losers by the day's change). */
-    async function list({ kind = 'crypto', limit = 100, sort = '', use = 'show' } = {}) {
+    async function list({ kind = 'crypto', limit = 100, sort = '', use = 'show', withInstrumentId = false } = {}) {
         const order = sort === 'gainers' ? 'q.change_24h_pct DESC NULLS LAST' : sort === 'losers' ? 'q.change_24h_pct ASC NULLS LAST'
             : kind === 'equity' ? 'q.volume_24h DESC NULLS LAST' : 'q.rank NULLS LAST, q.market_cap DESC NULLS LAST';
         // Movers among stocks are the ones with real trading (a million dollars that day), so a thin stock's jump is not news.
         const floor = kind === 'equity' && sort ? 'AND q.volume_24h >= 1000000 AND q.change_24h_pct IS NOT NULL' : '';
         const rows = await db.prepare(`SELECT q.*, i.symbol, i.name, i.kind FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id
             WHERE i.kind = ? AND i.status = 'active' AND ${MAY('q.source')} ${floor} ORDER BY ${order}, i.name LIMIT ?`).all(kind, ids(use), Math.min(250, limit));
-        return rows.map(view);
+        // Only the HTML listing asks for the identity already carried by the quote row. Keep the JSON shape unchanged.
+        return rows.map((r) => withInstrumentId ? { ...view(r), instrument_id: r.instrument_id } : view(r));
     }
     async function quote(instrumentId, { use = 'show' } = {}) { const r = await q.quoteFor.get(instrumentId, ids(use)); return r ? view(r) : null; }
     /** Why a kind (or one instrument) has prices we hold back for this use: one line per source, [] when nothing is held back. */
