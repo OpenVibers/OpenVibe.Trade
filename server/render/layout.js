@@ -147,7 +147,7 @@ function renderPage(o) {
         ].filter(Boolean).join('\n'),
         bodyClass: o.bodyClass,
     });
-    // o.viewOpen ("trade:instrument:<id>"): the page shows that one public item, said on <main> where Shared's ov-views.js
+    // o.viewOpen ("trade:<kind>:<id>"): the page shows that one public item, said on <main> where Shared's ov-views.js
     // (4.532.0) opens it once, also after a Boost move, and stops it when the page is left. The renderer has no option for
     // an attribute of its <main>, so it is written into the one tag it made.
     return o.viewOpen ? page.replace(/<main id="main"(?=[\s>])/, `<main id="main" data-ov-view-open="${esc(o.viewOpen)}"`) : page;

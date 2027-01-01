@@ -6,6 +6,7 @@
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { chart } = require('./markets');
 const { stamp } = require('./dates');
+const { gameItemRef, cardAttr, pageCount, label } = require('./entity-views');
 
 const coin = (v, unit) => {
     if (v == null || !Number.isFinite(Number(v))) return '–';
@@ -20,7 +21,7 @@ const NOTE = 'Prices inside the game, in its own coin. Information only: nothing
 function itemsTable(list, g) {
     if (!list || !list.length) return html`<p class="empty">Nothing read yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Items"><table class="pp-table"><thead><tr><th scope="col">Item</th><th scope="col" class="num">Price</th><th scope="col" class="num">24 h</th><th scope="col" class="num">Traded a day</th></tr></thead>
-<tbody>${list.map((x) => html`<tr><td data-label="Item"><a href="${itemHref(x)}">${x.name}</a></td><td class="num" data-label="Price">${coin(x.price, g.coin)}</td><td class="num" data-label="24 h">${change(x.change_24h_pct)}</td><td class="num" data-label="Traded a day">${coin(x.value_24h, g.coin)}</td></tr>`)}</tbody></table></div>`;
+<tbody>${list.map((x) => html`<tr${cardAttr(gameItemRef(x))}><td data-label="Item">${label(gameItemRef(x), itemHref(x), x.name)}</td><td class="num" data-label="Price">${coin(x.price, g.coin)}</td><td class="num" data-label="24 h">${change(x.change_24h_pct)}</td><td class="num" data-label="Traded a day">${coin(x.value_24h, g.coin)}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** What the game's terms want said beside its prices (openvibe-sdk/data-rights). */
@@ -52,6 +53,7 @@ function itemPage({ it }) {
     const g = it.market, e = it.extra || {};
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Game economies', url: '/games' }, { name: g.name, url: `/games/${it.game}` }, { name: it.name }]))}
 <h1>${it.name} <span class="name">${g.name}</span></h1>
+${pageCount(gameItemRef(it))}
 <p class="mk-now"><span class="mk-big">${coin(it.price, g.coin)}</span> ${change(it.change_24h_pct)} <small>24 h</small></p>
 <p class="muted">${g.buyWord} ${coin(it.buy, g.coin)} · ${g.sellWord} ${coin(it.sell, g.coin)}${it.as_of ? html` · as of ${stamp(it.as_of)}` : ''}, from ${g.source}. ${NOTE}</p>
 <ul class="tr-chips" aria-label="Range">${['1d', '7d', '30d', '1y'].map((r) => html`<li>${r === it.range ? html`<span aria-current="true">${r}</span>` : html`<a href="${itemHref(it)}?range=${r}">${r}</a>`}</li>`)}</ul>

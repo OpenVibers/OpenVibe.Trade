@@ -9,6 +9,7 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/funds');
+const { fundRef } = require('../render/entity-views');
 const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
 const { FEEDS, trail } = require('../render/page-meta');
@@ -43,7 +44,7 @@ function createFundsPages(ctx) {
             title: `${f.label}${f.manager ? ` (${f.manager})` : ''}: holdings`, canonical: urls.abs(canonical), decision,
             description: `${f.label}'s portfolio from SEC Form 13F${f.report ? ` for the quarter to ${f.report.period}` : ''}: every holding, its weight, and what was bought and sold.`,
             feeds: FEEDS, jsonLd: [trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Funds', url: '/funds' }, { name: f.label }], urls.abs, urls.abs(canonical))].filter(Boolean),
-            inlineStyles: [people.STYLES, views.STYLES], body: views.fundPage({ f, known: await instruments.existing(symbolsOf(f.positions, f.sold_out)) }),
+            viewOpen: fundRef(f), inlineStyles: [people.STYLES, views.STYLES], body: views.fundPage({ f, known: await instruments.existing(symbolsOf(f.positions, f.sold_out)) }),
         });
     });
     return router;

@@ -6,6 +6,7 @@
 const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const { hasPage } = require('./tickers');
 const { day } = require('./dates');
+const { personRef, cardAttr, pageCount, label } = require('./entity-views');
 
 const usd = (v) => {
     if (v == null || !Number.isFinite(Number(v))) return '–';
@@ -60,9 +61,9 @@ function rowsTable(rows, { who = true, known = null } = {}) {
     if (!rows.length) return html`<p class="empty">Nothing recorded yet.</p>`;
     return html`<div class="pp-scroll" role="region" tabindex="0" aria-label="Insider transactions"><table class="pp-table">
 <thead><tr><th scope="col">Date</th>${who ? html`<th scope="col">Who</th>` : ''}<th scope="col">Company</th><th scope="col">What</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Price</th><th scope="col" class="num">Value</th><th scope="col" class="num">Held after</th><th scope="col">Filing</th></tr></thead>
-<tbody>${rows.map((r) => html`<tr class="${r.code === 'S' ? 'is-sell' : r.code === 'P' ? 'is-buy' : ''}">
+<tbody>${rows.map((r) => html`<tr class="${r.code === 'S' ? 'is-sell' : r.code === 'P' ? 'is-buy' : ''}"${cardAttr(who ? personRef(r.person) : null)}>
 <td data-label="Date">${day(r.date)}${r.date_suspect ? html` <small>Later than its filing on ${day(r.filed)}: likely a typo, listed by the filing date.</small>` : ''}</td>
-${who ? html`<td data-label="Who">${r.person ? html`<a href="${personHref(r.person)}">${r.person.name}</a>` : '–'}</td>` : ''}
+${who ? html`<td data-label="Who">${r.person ? label(personRef(r.person), personHref(r.person), r.person.name) : '–'}</td>` : ''}
 <td data-label="Company">${company(r.symbol, null, known)}</td>
 <td data-label="What">${r.what || r.code || '–'}${r.derivative ? html` <small>(${r.security || 'derivative'})</small>` : ''}${r.plan_10b5_1 ? html` <small title="Made under a 10b5-1 trading plan set up in advance">plan</small>` : ''}${r.direct === 'I' ? html` <small title="${r.nature || 'Held indirectly'}">indirect</small>` : ''}</td>
 <td class="num" data-label="Shares">${shares(r.shares)}</td><td class="num" data-label="Price">${r.price ? `$${Number(r.price).toLocaleString('en-US', { maximumFractionDigits: 4 })}` : '–'}</td><td class="num" data-label="Value">${r.price ? usd(r.value_usd) : '–'}</td><td class="num" data-label="Held after">${shares(r.shares_after)}</td>
@@ -76,7 +77,7 @@ function peoplePage({ stats, sellers, buyers, signals, newest, q = '', found = n
 <h1>People and their stocks</h1>
 <p class="lede">Every insider SEC filings name: chief executives, directors, big owners. What they hold, what they buy and sell, and when they sell off. ${DISCLAIMER}</p>
 <form class="search" method="get" action="/people" role="search"><label for="pq">Find a person</label><input id="pq" name="q" type="search" maxlength="80" value="${q}" placeholder="Name, as filed with the SEC" data-ov-trending-items="${JSON.stringify(examples)}"><button type="submit">Find</button></form>
-${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li><a href="${personHref(p)}">${p.name}</a> <small>${p.companies || ''}${p.last_filed ? html` · last filed ${day(p.last_filed)}` : ''}</small></li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
+${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li${cardAttr(personRef(p))}>${label(personRef(p), personHref(p), p.name)} <small>${p.companies || ''}${p.last_filed ? html` · last filed ${day(p.last_filed)}` : ''}</small></li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
 <p class="muted">${shares(stats.people)} people · ${shares(stats.rows)} reported rows · newest filing ${day(stats.newest)}${stats.queued ? ` · ${shares(stats.queued)} filings still being read` : ''}</p>
 <div class="pp-grid">
 <section aria-labelledby="pp-sold"><h2 id="pp-sold">Sold the most, last 30 days</h2>${moversTable(sellers, known)}</section>
@@ -87,7 +88,7 @@ ${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People name
 }
 function moversTable(list, known = null) {
     if (!list.length) return html`<p class="empty">None in the filings read so far.</p>`;
-    return html`<ol class="pp-movers">${list.map((m) => html`<li><a href="${personHref(m.person)}">${m.person.name}</a> <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${day(m.last)}</small></li>`)}</ol>`;
+    return html`<ol class="pp-movers">${list.map((m) => html`<li${cardAttr(personRef(m.person))}>${label(personRef(m.person), personHref(m.person), m.person.name)} <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${day(m.last)}</small></li>`)}</ol>`;
 }
 
 /** An AI-written dossier (domain/dossiers.js): the summary, each fact with its date and its sources, labelled as such. */
@@ -103,6 +104,7 @@ function personPage({ p, known = null }) {
     const pf = p.portfolio;
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }]))}
 <h1>${p.name}</h1>
+${pageCount(personRef(p))}
 <p class="lede">${p.roles.length ? raw(p.roles.slice(0, 4).map((r) => html`${roleWords(r)} of ${company(r.symbol, r.issuer, known)}`.toString()).join(' · ')) : (p.kind === 'entity' ? 'An entity that reports its holdings to the SEC.' : 'An insider who reports to the SEC.')}</p>
 <p class="muted">SEC CIK ${p.cik} · last filed ${day(p.last_filed)} · ${DISCLAIMER}</p>
 ${dossierSection(p.dossier)}
@@ -167,7 +169,7 @@ function issuerSection(x, known = null) {
     return html`<section aria-labelledby="ins-h" class="pp-issuer"><h2 id="ins-h">Insiders</h2>
 <p>Last 90 days: <strong>${usd(l.sold_usd)}</strong> sold by ${l.sellers} · <strong>${usd(l.bought_usd)}</strong> bought by ${l.buyers}${x.price ? html` · last price an insider reported $${Number(x.price.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} on ${day(x.price.on)}` : ''}</p>
 ${x.signals.length ? signalList(x.signals.slice(0, 5), known) : ''}
-${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li><a href="${personHref(i.person)}">${i.person.name}</a> <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
+${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li${cardAttr(personRef(i.person))}>${label(personRef(i.person), personHref(i.person), i.person.name)} <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
 ${rowsTable(x.rows.slice(0, 10), { known })}
 ${x.news && (x.news.length || (x.news_left_out && x.news_left_out.rows)) ? html`<h3>In the news</h3>${newsList(x.news, { left: x.news_left_out ? x.news_left_out.rows : 0 })}` : ''}</section>`;
 }

@@ -18,6 +18,7 @@ const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const { ApiError, asApiError } = require('./errors');
 const views = require('../render/people');
+const { personRef } = require('../render/entity-views');
 const { symbolsOf } = require('../render/tickers');
 const { timeParam, asOfParam } = require('./as-of');
 const { nothing } = require('../domain/news-rights');
@@ -89,7 +90,7 @@ function createPeoplePages(ctx) {
             // What the page is (a person's profile), where it sits, and what else OpenVibe has on them, all in the HTML.
             jsonLd: [profilePage({ name: p.name, url: here, identifier: `SEC CIK ${p.cik}`, entity: p.kind === 'entity' }),
                 trail(decision, [{ name: 'Trade', url: '/' }, { name: 'People', url: '/people' }, { name: p.name }], urls.abs, here)].filter(Boolean),
-            inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) })
+            viewOpen: personRef(p), inlineStyles: [STYLES], body: views.personPage({ p, known: await instruments.existing(symbolsOf(p.roles, p.portfolio.positions, p.signals, p.holdings, p.rows)) })
                 + await elsewhereHtml,
         });
     });
