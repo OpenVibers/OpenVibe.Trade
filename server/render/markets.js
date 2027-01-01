@@ -7,7 +7,7 @@ const { html, raw, breadcrumbsHtml } = require('openvibe-publishing/ssr');
 const rights = require('openvibe-sdk/data-rights');
 const tradingview = require('./tradingview');
 const { day } = require('./dates');
-const { viewAttr, viewCount } = require('./views');
+const { viewAttr, viewCount, when } = require('./views');
 
 /** The words and link a source wants beside its data (openvibe-sdk/data-rights). */
 const creditLine = (id) => { const c = rights.credit(id); return c ? html`<a href="${c.href}" rel="noopener">${c.text}</a>` : ''; };
@@ -23,12 +23,6 @@ const money = (v, { cents = true } = {}) => {
     return `$${x.toLocaleString('en-US', { minimumFractionDigits: cents ? Math.min(2, digits) : 0, maximumFractionDigits: digits })}`;
 };
 const change = (v) => (v == null ? html`<span class="mk-flat">–</span>` : html`<span class="${Number(v) >= 0 ? 'mk-up' : 'mk-down'}">${Number(v) >= 0 ? '+' : ''}${Number(v).toFixed(2)}%</span>`);
-const when = (v) => {
-    const d = v instanceof Date ? v : typeof v === 'number' ? new Date(v) : v == null ? null : new Date(String(v));
-    if (!d || Number.isNaN(d.getTime())) return html`<span class="muted">not stated by the source</span>`;
-    const iso = d.toISOString();
-    return html`<time datetime="${iso}" data-ov-time>${iso.slice(0, 16).replace('T', ' ')} UTC</time>`;
-};
 
 /** A price line over time as an inline SVG (min and max named), or nothing with fewer than two points. */
 function chart(points, { width = 640, height = 160, label = 'Price' } = {}) {

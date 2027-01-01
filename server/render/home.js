@@ -209,7 +209,7 @@ function marketBriefSection(b) {
     if (!b) return '';
     return html`<section class="tr-sec ai-brief" id="market-brief" aria-labelledby="market-brief-h">
 <div class="tr-head"><h2 id="market-brief-h">Market brief <span class="badge">${marketBriefLabel(b)}</span></h2><a class="tr-more" href="/market/${b.date}">Permalink</a></div>
-<p class="tr-lede">What changed across the market in the last 24 hours, in plain words, from the filings, figures and euro reference rates on OpenVibe.Trade. <time datetime="${b.date}">${b.date}</time>.</p>
+<p class="tr-lede">What changed across the market in the last 24 hours, in plain words, from the filings, figures and euro reference rates on OpenVibe.Trade. ${day(b.date)}.</p>
 ${marketBriefBody(b)}
 </section>`;
 }
@@ -223,7 +223,7 @@ function marketBriefTeaser(b) {
 /** One brief's own page: /market/<YYYY-MM-DD>, with the gate's noindex until a person reviews it. */
 function marketBriefPage(b) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Market brief' }]))}
-<h1>Market brief, <time datetime="${b.date}">${b.date}</time> <span class="badge">${marketBriefLabel(b)}</span></h1>
+<h1>Market brief, ${day(b.date)} <span class="badge">${marketBriefLabel(b)}</span></h1>
 <p class="tr-lede">What changed across the market in the last 24 hours, in plain words, from the filings, figures and euro reference rates on OpenVibe.Trade.</p>
 ${marketBriefBody(b)}
 <p class="muted"><a href="/">Back to OpenVibe.Trade</a></p>`;
