@@ -6,6 +6,7 @@
   helpers (`server/render/dates.js`, `server/render/views.js`): a rate date that is no time no longer fails the home, a
   brief's day that is not a stated day is written as it stands with no `<time datetime>`, the markets pages print no raw
   `datetime`, and `stamp` states a lead day only when `day` does (a filer's "0202-03-15" is no `<time>` in either).
+  `day` reads epoch milliseconds, and a number no Date can name (past the last instant) is nothing there, never a throw.
   `test/home-markets-dates-checked.test.js`.
 
 - The home opens faster on a phone: the eleven market sections under the hero are drawn when the reader comes near them

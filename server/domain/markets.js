@@ -21,6 +21,12 @@ const HOUR = 3_600_000;
 const DAY = 86_400_000;
 const RANGES = { '1d': DAY, '7d': 7 * DAY, '30d': 30 * DAY, '1y': 365 * DAY, 'all': 50 * 365 * DAY };
 const n = (v) => (v == null ? null : Number(v));
+/** Epoch ms as an ISO moment, or null when it is no moment a Date can name (past the last, or not a number). */
+const isoOf = (v) => {
+    if (v == null) return null;
+    const d = new Date(Number(v));
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
 
 function createMarkets({ store, ctx, coingecko = null, config = {}, log = console }) {
     const { db } = store;
@@ -118,7 +124,7 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
     const view = (r) => ({
         symbol: r.symbol, name: r.name, kind: r.kind, price: n(r.price), currency: r.currency, change_24h_pct: n(r.change_24h_pct), change_7d_pct: n(r.change_7d_pct),
         market_cap: n(r.market_cap), volume_24h: n(r.volume_24h), high_24h: n(r.high_24h), low_24h: n(r.low_24h), rank: r.rank, source: r.source, extra: r.extra || {},
-        as_of: new Date(Number(r.as_of)).toISOString(), retrieved_at: new Date(Number(r.retrieved_at)).toISOString(),
+        as_of: isoOf(r.as_of), retrieved_at: isoOf(r.retrieved_at),
     });
     /** The quotes of a kind: coins by rank, stocks by the dollars traded on their last day (sort: gainers, losers by the day's change). */
     async function list({ kind = 'crypto', limit = 100, sort = '', use = 'show', withInstrumentId = false } = {}) {
@@ -146,11 +152,13 @@ function createMarkets({ store, ctx, coingecko = null, config = {}, log = consol
     /** A company's market quote by its SEC CIK (stocks, once a stock source is set), from the last five days (a long weekend). */
     async function quoteByCik(cik) {
         const r = await db.prepare(`SELECT q.price, q.as_of, q.source FROM trade_quotes q JOIN trade_instruments i ON i.id = q.instrument_id WHERE i.cik = ? AND q.as_of > ? AND ${MAY('q.source')}`).get(cik, store.now() - 5 * DAY, ids('show'));
-        return r ? { price: Number(r.price), on: new Date(Number(r.as_of)).toISOString().slice(0, 10), source: r.source } : null;
+        if (!r) return null;
+        const on = isoOf(r.as_of);
+        return { price: Number(r.price), on: on ? on.slice(0, 10) : null, source: r.source };
     }
     async function stats() {
         const r = await db.prepare(`SELECT count(*) AS quotes, max(retrieved_at) AS newest FROM trade_quotes WHERE ${MAY('source')}`).get(ids('show'));
-        return { quotes: Number(r.quotes), newest: r.newest ? new Date(Number(r.newest)).toISOString() : null };
+        return { quotes: Number(r.quotes), newest: r.newest ? isoOf(r.newest) : null };
     }
 
     return { tick, record, compact, list, quote, history, quoteByCik, withheld, stats, METALS, RANGES };

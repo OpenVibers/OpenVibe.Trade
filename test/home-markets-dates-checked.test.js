@@ -68,6 +68,13 @@ function main() {
     assert.strictEqual(s(stamp('2026-12-16T10:00:00Z')), '<time datetime="2026-12-16T10:00:00.000Z">2026-12-16 10:00 UTC</time>');
     assert.strictEqual(s(day(Date.parse('2026-12-16T10:00:00Z'))), '<time datetime="2026-12-16">2026-12-16</time>', 'epoch milliseconds are that day');
     assert.strictEqual(s(day(Number.NaN)), '–');
+    // A finite number past the last instant a Date can name (main's rule for quote times) is nothing here too, never a throw.
+    const OVERFLOW = 8640000000000001;
+    assert.strictEqual(s(day(OVERFLOW)), '–', 'an overflow number is no day and does not throw');
+    let over = null;
+    assert.doesNotThrow(() => { over = homeWith({ rates: [rate(OVERFLOW)] }); }, 'an overflow rate date does not fail the home');
+    noRawDatetime(over, 'home, an overflow rate date');
+    noRawDatetime(section(OVERFLOW), 'a price section with an overflow time');
 
     console.log('home-markets-dates-checked: the home, the market brief, the markets page and the price section print no raw datetime and never fail on a value that is not a date');
 }

@@ -29,10 +29,11 @@ function statedDay(ymd) {
  * would tell a program it is a real date; `fallback` only when there is nothing.
  */
 function day(v, fallback = '–') {
-    // A moment the database holds as epoch milliseconds (trade_market_observations.observed_at) is that moment too.
-    const s = v instanceof Date ? (Number.isNaN(v.getTime()) ? '' : v.toISOString())
-        : typeof v === 'number' ? (Number.isFinite(v) ? new Date(v).toISOString() : '')
-            : v == null ? '' : String(v).trim();
+    // A moment the database holds as epoch milliseconds (trade_market_observations.observed_at) is that moment too; a
+    // number no Date can name (NaN, or finite but past the last instant, 8640000000000001) is nothing, never a throw.
+    const t = typeof v === 'number' ? new Date(v) : v;
+    const s = t instanceof Date ? (Number.isNaN(t.getTime()) ? '' : t.toISOString())
+        : t == null ? '' : String(t).trim();
     const m = ISO_DAY.exec(s);
     if (m && statedDay(m[1])) return html`<time datetime="${m[1]}">${m[1]}</time>`;
     return s ? html`${s}` : fallback;
