@@ -36,6 +36,13 @@ for (const [i, body] of cards.entries()) {
     assert.deepEqual(refs(body), want[i], `list ${i}: public cards use their own stable ref`);
     assert.equal(countPlaces(body), want[i].length, `list ${i}: one count place per card`);
 }
+// The count comes last in its card: the link keeps no extra attribute and the words beside it follow it as before.
+const COUNT = '<span class="tr-entity-views" data-ov-view-count></span></span>';
+assert.match(cards[0], new RegExp(`<a href="/p/42-sample-person">Sample Person</a> <span>[^]*?</small>${COUNT}</li>`), 'a person card');
+assert.match(cards[1], new RegExp(`<a href="/f/42-sample-fund"><strong>Sample Fund</strong></a> <span class="muted">Sample manager</span>${COUNT}`), 'a fund card');
+assert.match(cards[2], new RegExp(`<a href="/congress/42-sample-member">Sample Member</a> <small>[^<]*</small>${COUNT}</li>`), 'a member card');
+assert.match(cards[4], new RegExp(`<a href="/games/osrs/42-sample-item">Sample item</a>${COUNT}</td>`), 'a game item row');
+assert.ok(!/<span class="tr-entity-label"><a (?!href=)/.test(cards.join('')), 'no card link carries an attribute before its href');
 assert.equal(new Set([P, F, M, G, H]).size, 5);
 assert.deepEqual(refs(funds.holdersSection([{ fund: f }])), [F]);
 assert.deepEqual(refs(congress.companySection([trade])), [M]);
@@ -95,7 +102,7 @@ async function browserCases(bodies) {
                 const result = await page.evaluate(`(() => {
                     const all = [...document.querySelectorAll('.tr-entity-views[role=button]')];
                     return { width:document.documentElement.scrollWidth, boxes:all.map(n => {
-                        const card=n.closest('[data-ov-view]'); const link=card && card.querySelector('.tr-entity-name');
+                        const card=n.closest('[data-ov-view]'); const link=card && card.querySelector('.tr-entity-label > a:first-child');
                         n.scrollIntoView({block:'center',inline:'center'}); n.focus(); const r=n.getBoundingClientRect(), hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
                         const inside=!card || (r.left>=card.getBoundingClientRect().left-1 && r.right<=card.getBoundingClientRect().right+1); const focused=document.activeElement===n;
                         let l=null; if(link){link.scrollIntoView({block:'center',inline:'center'});link.focus();const b=link.getBoundingClientRect(),lh=document.elementFromPoint(b.left+b.width/2,b.top+b.height/2);l={w:b.width,h:b.height,focused:document.activeElement===link,hit:lh===link||link.contains(lh)}}

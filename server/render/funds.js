@@ -23,7 +23,7 @@ function fundsPage({ list }) {
     return html`${raw(breadcrumbsHtml([{ name: 'Trade', url: '/' }, { name: 'Funds' }]))}
 <h1>What the famous funds own</h1>
 <p class="lede">The portfolios of well-known investors and funds, from their quarterly SEC filings: what they hold and what they bought and sold since the quarter before. ${DISCLAIMER}</p>
-${list.length ? html`<ul class="fd-list">${list.map((f) => html`<li${cardAttr(fundRef(f))}>${label(fundRef(f), fundHref(f), html`<strong>${f.label}</strong>`)} <span class="muted">${f.manager}</span>
+${list.length ? html`<ul class="fd-list">${list.map((f) => html`<li${cardAttr(fundRef(f))}>${label(fundRef(f), fundHref(f), html`<strong>${f.label}</strong>`, html` <span class="muted">${f.manager}</span>`)}
 <span class="fd-v">${f.value_usd != null ? usd(f.value_usd) : 'not read yet'}</span>${f.period ? html` <small>${f.positions} holdings · quarter to ${withDate(f.period)}</small>` : ''}
 ${f.top.length ? html`<small class="fd-top">${raw(f.top.map((t) => html`${t.ticker || t.name}`.toString()).join(' · '))}</small>` : ''}</li>`)}</ul>` : html`<p class="empty">No reports read yet.</p>`}
 <p>As JSON: <a href="/api/v1/funds">/api/v1/funds</a></p>`;
@@ -49,7 +49,7 @@ ${f.sold_out.length ? html`<h2>Sold out since the quarter before</h2><ul class="
 /** A company page's section: the funds whose newest report holds it. */
 function holdersSection(list) {
     if (!list || !list.length) return '';
-    return html`<section aria-labelledby="fd-h"><h2 id="fd-h">Funds that hold it</h2><ul class="pp-people">${list.slice(0, 12).map((h) => html`<li${cardAttr(fundRef(h.fund))}>${label(fundRef(h.fund), fundHref(h.fund), h.fund.label)} <small>${h.fund.manager || ''} · ${shares(h.shares)} shares · ${usd(h.value_usd)}${h.weight != null ? ` · ${pct(h.weight)} of the fund` : ''} · quarter to ${withDate(h.period)}</small></li>`)}</ul></section>`;
+    return html`<section aria-labelledby="fd-h"><h2 id="fd-h">Funds that hold it</h2><ul class="pp-people">${list.slice(0, 12).map((h) => html`<li${cardAttr(fundRef(h.fund))}>${label(fundRef(h.fund), fundHref(h.fund), h.fund.label, html` <small>${h.fund.manager || ''} · ${shares(h.shares)} shares · ${usd(h.value_usd)}${h.weight != null ? ` · ${pct(h.weight)} of the fund` : ''} · quarter to ${withDate(h.period)}</small>`)}</li>`)}</ul></section>`;
 }
 
 const STYLES = `

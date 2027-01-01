@@ -77,7 +77,7 @@ function peoplePage({ stats, sellers, buyers, signals, newest, q = '', found = n
 <h1>People and their stocks</h1>
 <p class="lede">Every insider SEC filings name: chief executives, directors, big owners. What they hold, what they buy and sell, and when they sell off. ${DISCLAIMER}</p>
 <form class="search" method="get" action="/people" role="search"><label for="pq">Find a person</label><input id="pq" name="q" type="search" maxlength="80" value="${q}" placeholder="Name, as filed with the SEC" data-ov-trending-items="${JSON.stringify(examples)}"><button type="submit">Find</button></form>
-${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li${cardAttr(personRef(p))}>${label(personRef(p), personHref(p), p.name)} <small>${p.companies || ''}${p.last_filed ? html` · last filed ${day(p.last_filed)}` : ''}</small></li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
+${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People named “${q}”</h2>${found.length ? html`<ul class="pp-people">${found.map((p) => html`<li${cardAttr(personRef(p))}>${label(personRef(p), personHref(p), p.name, html` <small>${p.companies || ''}${p.last_filed ? html` · last filed ${day(p.last_filed)}` : ''}</small>`)}</li>`)}</ul>` : html`<p class="empty">Nobody by that name has filed yet.</p>`}</section>` : ''}
 <p class="muted">${shares(stats.people)} people · ${shares(stats.rows)} reported rows · newest filing ${day(stats.newest)}${stats.queued ? ` · ${shares(stats.queued)} filings still being read` : ''}</p>
 <div class="pp-grid">
 <section aria-labelledby="pp-sold"><h2 id="pp-sold">Sold the most, last 30 days</h2>${moversTable(sellers, known)}</section>
@@ -88,7 +88,7 @@ ${found ? html`<section aria-labelledby="pp-found"><h2 id="pp-found">People name
 }
 function moversTable(list, known = null) {
     if (!list.length) return html`<p class="empty">None in the filings read so far.</p>`;
-    return html`<ol class="pp-movers">${list.map((m) => html`<li${cardAttr(personRef(m.person))}>${label(personRef(m.person), personHref(m.person), m.person.name)} <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${day(m.last)}</small></li>`)}</ol>`;
+    return html`<ol class="pp-movers">${list.map((m) => html`<li${cardAttr(personRef(m.person))}>${label(personRef(m.person), personHref(m.person), m.person.name, html` <span>${company(m.symbol, null, known)}</span> <strong>${usd(m.value_usd)}</strong> <small>${shares(m.shares)} shares · ${m.trades} trade${m.trades === 1 ? '' : 's'} · ${day(m.last)}</small>`)}</li>`)}</ol>`;
 }
 
 /** An AI-written dossier (domain/dossiers.js): the summary, each fact with its date and its sources, labelled as such. */
@@ -169,7 +169,7 @@ function issuerSection(x, known = null) {
     return html`<section aria-labelledby="ins-h" class="pp-issuer"><h2 id="ins-h">Insiders</h2>
 <p>Last 90 days: <strong>${usd(l.sold_usd)}</strong> sold by ${l.sellers} · <strong>${usd(l.bought_usd)}</strong> bought by ${l.buyers}${x.price ? html` · last price an insider reported $${Number(x.price.price).toLocaleString('en-US', { maximumFractionDigits: 2 })} on ${day(x.price.on)}` : ''}</p>
 ${x.signals.length ? signalList(x.signals.slice(0, 5), known) : ''}
-${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li${cardAttr(personRef(i.person))}>${label(personRef(i.person), personHref(i.person), i.person.name)} <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small></li>`)}</ul>` : ''}
+${x.insiders.length ? html`<ul class="pp-people">${x.insiders.slice(0, 12).map((i) => html`<li${cardAttr(personRef(i.person))}>${label(personRef(i.person), personHref(i.person), i.person.name, html` <small>${roleWords(i)}${i.shares ? ` · ${shares(i.shares)} shares` : ''}${i.value_usd ? ` · ${usd(i.value_usd)}` : ''}</small>`)}</li>`)}</ul>` : ''}
 ${rowsTable(x.rows.slice(0, 10), { known })}
 ${x.news && (x.news.length || (x.news_left_out && x.news_left_out.rows)) ? html`<h3>In the news</h3>${newsList(x.news, { left: x.news_left_out ? x.news_left_out.rows : 0 })}` : ''}</section>`;
 }
