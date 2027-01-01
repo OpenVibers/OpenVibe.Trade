@@ -25,7 +25,12 @@ const kit = require('openvibe-shared/kit');
 const glyphs = require('openvibe-shared/glyphs');
 const { withDate } = require('./dates');
 
-const ISO = (v) => (v == null ? null : (typeof v === 'number' ? new Date(v).toISOString() : String(v)));
+const ISO = (v) => {
+    if (v == null) return null;
+    if (typeof v !== 'number') return String(v);
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
 
 /**
  * A moment the reader's own zone can say: Shared's theme loader rewrites <time data-ov-time> in the reader's zone and
