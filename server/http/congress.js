@@ -15,6 +15,7 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/congress');
+const { memberRef } = require('../render/entity-views');
 const { symbolsOf } = require('../render/tickers');
 const people = require('../render/people');
 const { FEEDS, trail, profilePage } = require('../render/page-meta');
@@ -74,7 +75,7 @@ function createCongressPages(ctx) {
             description: `${d.member.name} (${views.seat(d.member)}): every stock trade reported under the STOCK Act, by company, with each range and report.`,
             feeds: FEEDS,
             jsonLd: [profilePage({ name: d.member.name, url: here }), trail(decision, [{ name: 'Trade', url: '/' }, { name: 'Congress', url: '/congress' }, { name: d.member.name }], urls.abs, here)].filter(Boolean),
-            inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news: await news('show'), dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
+            viewOpen: memberRef(d.member), inlineStyles: [people.STYLES, views.STYLES], body: views.memberPage({ d, news: await news('show'), dossier, known: await instruments.existing(symbolsOf(d.trades, d.by_ticker)) }),
         });
     });
     return router;

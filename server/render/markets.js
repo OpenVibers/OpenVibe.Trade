@@ -8,6 +8,7 @@ const rights = require('openvibe-sdk/data-rights');
 const tradingview = require('./tradingview');
 const { day } = require('./dates');
 const { viewAttr, viewCount, when } = require('./views');
+const { personRef, cardAttr, label } = require('./entity-views');
 
 /** The words and link a source wants beside its data (openvibe-sdk/data-rights). */
 const creditLine = (id) => { const c = rights.credit(id); return c ? html`<a href="${c.href}" rel="noopener">${c.text}</a>` : ''; };
@@ -87,7 +88,7 @@ ${newest ? html`<p class="muted">Crypto, gold and silver read ${when(newest)}. $
 ${metals.length ? html`<ul class="mk-cards">${metals.map((m) => html`<li><a href="/i/${encodeURIComponent(m.symbol)}"><strong>${m.name}</strong><span class="mk-big">${money(m.price)}</span>${change(m.change_24h_pct)}</a><small>${m.extra.note || ''}</small></li>`)}</ul>` : html`<p class="empty">Not read yet.</p>`}</section>
 ${equities.length ? html`<section aria-labelledby="mk-stocks"><h2 id="mk-stocks">Stocks, the most traded</h2>${stocksTable(equities)}<p><a href="/stocks">Stocks: the most traded, up and down the most</a></p></section>` : html`<section aria-labelledby="mk-stocks"><h2 id="mk-stocks">Stocks</h2>${tradingview.hotlists()}</section>`}
 <section aria-labelledby="mk-crypto"><h2 id="mk-crypto">Crypto by market cap</h2>${quotesTable(crypto.slice(0, 15))}<p><a href="/crypto">All ${crypto.length} coins</a></p></section>
-${movers && movers.length ? html`<section aria-labelledby="mk-people"><h2 id="mk-people">Insiders selling the most this month</h2><ol class="pp-movers">${movers.map((m) => html`<li><a href="/p/${Number(m.person.cik)}-${m.person.slug}">${m.person.name}</a> <span>${m.symbol || ''}</span> <strong>${money(m.value_usd, { cents: false })}</strong></li>`)}</ol><p><a href="/people">People</a> · <a href="/signals">Signals</a> · <a href="/funds">Funds</a> · <a href="/games">Game economies</a> · <a href="/congress">Congress</a> · <a href="/portfolios">Paper portfolios</a></p></section>` : ''}`;
+${movers && movers.length ? html`<section aria-labelledby="mk-people"><h2 id="mk-people">Insiders selling the most this month</h2><ol class="pp-movers">${movers.map((m) => html`<li${cardAttr(personRef(m.person))}>${label(personRef(m.person), `/p/${Number(m.person.cik)}-${m.person.slug}`, m.person.name, html` <span>${m.symbol || ''}</span> <strong>${money(m.value_usd, { cents: false })}</strong>`)}</li>`)}</ol><p><a href="/people">People</a> · <a href="/signals">Signals</a> · <a href="/funds">Funds</a> · <a href="/games">Game economies</a> · <a href="/congress">Congress</a> · <a href="/portfolios">Paper portfolios</a></p></section>` : ''}`;
 }
 
 function cryptoPage({ list }) {

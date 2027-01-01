@@ -75,7 +75,7 @@ function textDates(page) {
     await check("the home page's Congress pane holds trades, and each traded and reported day is a <time>", async () => {
         const home = await page('/');
         const pane = (home.match(/id="congress"[\s\S]*?<\/ol>/) || [''])[0];
-        assert.match(pane, /<li><a href="\/congress\//, 'the pane is filled');
+        assert.match(pane, /<li data-ov-view="trade:congress_member:\d+"><span class="tr-entity-label"><a href="\/congress\//, 'the pane is filled, each card with its member\'s view ref');
         assert.match(pane, /· traded <time datetime="\d{4}-\d{2}-\d{2}">\d{4}-\d{2}-\d{2}<\/time>, reported <time datetime="\d{4}-\d{2}-\d{2}">\d{4}-\d{2}-\d{2}<\/time><\/small>/);
         const signals = (home.match(/id="signals"[\s\S]*?<\/ul>/) || [''])[0];
         assert.match(signals, /<li><time datetime="2026-12-09">2026-12-09<\/time> <span>/, 'the signal pane is filled, its day a <time>');

@@ -9,6 +9,7 @@ const express = require('express');
 const seo = require('openvibe-publishing/seo');
 const { define } = require('./routes');
 const views = require('../render/games');
+const { gameItemRef } = require('../render/entity-views');
 const people = require('../render/people');
 const markets = require('../render/markets');
 const { FEEDS, trail } = require('../render/page-meta');
@@ -61,7 +62,7 @@ function createGamesPages(ctx) {
             title: `${it.name}: ${it.market.name} ${it.market.market} price`, canonical: urls.abs(canonical), decision: gate,
             description: `${it.name} in ${it.market.name}: the ${it.market.market} price in ${it.market.coin}, its 24-hour change, how much trades a day, and its chart.`,
             feeds: FEEDS, jsonLd: [trail(gate, [{ name: 'Trade', url: '/' }, { name: 'Game economies', url: '/games' }, { name: it.market.name, url: `/games/${it.game}` }, { name: it.name }], urls.abs, urls.abs(canonical))].filter(Boolean),
-            inlineStyles: styles(), body: views.itemPage({ it }),
+            viewOpen: gameItemRef(it), inlineStyles: styles(), body: views.itemPage({ it }),
         });
     });
     return router;

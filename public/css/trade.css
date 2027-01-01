@@ -320,5 +320,9 @@ form.inline button { margin: 0; padding: 2px 10px; font-size: .85rem; }
 
 /* Home list links on a phone (UI note #818: 22 px tall): real 44 x 44 px boxes, so a sweep's measure agrees. */
 @media (pointer: coarse) {
-  .pp-movers a, .pp-signals a, .docs li > a, p.feeds a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 100%; }
+  .tr-entity-label > a, .pp-movers a, .pp-signals a, .docs li > a, p.feeds a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; max-width: 100%; }
 }
+
+.tr-entity-label { min-width: 0; overflow-wrap: anywhere; }
+.tr-entity-views[role=button] { min-width: 44px; min-height: 44px; justify-content: center; }
+.tr-entity-meta:has(.tr-entity-views:empty) { display: none; }
