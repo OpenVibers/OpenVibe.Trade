@@ -115,13 +115,19 @@ curl -fsS -H "Accept: text/markdown" "${site}/" | head -20
 
     function feedItem(d, instrument) {
         const url = urls.documentAnchor(instrument, d);
-        const when = (ms) => (ms == null ? 'no date stated' : new Date(ms).toISOString());
+        // A stored date no Date can name (e.g. past the last instant JavaScript holds) is no date stated, never a throw.
+        const isoDate = (ms) => {
+            if (ms == null) return null;
+            const date = new Date(ms);
+            return Number.isNaN(date.getTime()) ? null : date.toISOString();
+        };
+        const when = (ms) => isoDate(ms) || 'no date stated';
         return {
             id: `urn:openvibe:trade:document:${d.id}`,
             url,
             title: `${instrument.symbol}: ${d.form_type ? `${d.form_type} — ` : ''}${d.title || d.filer_name || 'document'}`,
             summary: `${d.kind === 'filing' ? 'Filed' : 'Published'} ${when(d.published_at)}; retrieved ${when(d.retrieved_at)} from source ${d.source_key}.${d.url ? ` Original: ${d.url}` : ''} ${DISCLAIMER}`,
-            published: d.published_at == null ? null : new Date(d.published_at).toISOString(),
+            published: isoDate(d.published_at),
             tags: [instrument.symbol, ...(d.form_type ? [d.form_type] : [])],
             decision: listing(url),
         };
