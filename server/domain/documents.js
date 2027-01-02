@@ -9,8 +9,15 @@
  * A newly seen document is what new_document and filing_type alert rules trigger on (once per rule
  * and document: alerts.onDocument). Item revisions update the row and never trigger again.
  */
-const { newId, iso, invalid } = require('./helpers');
+const { newId, invalid } = require('./helpers');
 const { ITEM, is8k, parseItemCodes, parseHeaderItems, itemName } = require('./sec-items');
+
+/** Epoch ms as an ISO moment, or null when it is no moment a Date can name (past the last, or not a time). */
+const isoOf = (v) => {
+    if (v == null) return null;
+    const d = new Date(typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : v);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
 
 const RETRY_MS = 60 * 60_000;
 const DOC_ID = /^doc_[0-9A-HJKMNP-TV-Z]{26}$/i;
@@ -175,7 +182,7 @@ function createDocuments({ store, ctx }) {
                 id: d.id, kind: d.kind, form_type: d.form_type, title: d.title, filer_name: d.filer_name, cik: d.cik, accession: d.accession, url: d.url,
                 ...(is8k(d.form_type) ? { items: rights().may('sec-edgar', 'pass_on') && d.item_codes ? d.item_codes : null,
                     item_names: rights().may('sec-edgar', 'pass_on') && d.item_codes ? d.item_codes.map(itemName) : null } : {}),
-                published_at: iso(d.published_at), source_updated_at: iso(d.source_updated_at), retrieved_at: iso(d.retrieved_at), first_seen_at: iso(d.first_seen_at),
+                published_at: isoOf(d.published_at), source_updated_at: isoOf(d.source_updated_at), retrieved_at: isoOf(d.retrieved_at), first_seen_at: isoOf(d.first_seen_at),
                 source: { key: d.source_key, item_id: d.source_item_id, revision: d.source_revision, license_note: d.license_note, terms_note: d.terms_note },
             };
         },
